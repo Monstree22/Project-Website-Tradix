@@ -60,6 +60,7 @@ export const events: TradixEvent[] = [
     poster: '/images/events/market-outlook-mingguan.webp',
     posterRatio: 'a4',
     speakers: [
+      { name: 'Iqbal', role: 'Eksekutif Tradix' },
       { name: 'Zean', role: 'Eksekutif Tradix' },
       { name: 'Koh', role: 'Eksekutif Tradix' },
     ],
