@@ -9,7 +9,7 @@ interface Props {
 const { page, index } = Astro.props;
 ---
 
-<aside class="face back left-page" aria-label={`Catatan halaman ${index + 1}`}>
+<div class="face back left-page" role="group" aria-label={`Catatan halaman ${index + 1}`}>
   <header class="page-top">
     <span>Catatan · {page.heading}</span>
     <span>{index + 1}</span>
@@ -24,4 +24,4 @@ const { page, index } = Astro.props;
     )
   }
   {!page.visual && !page.note && <p class="big-head">{page.heading}</p>}
-</aside>
+</div>

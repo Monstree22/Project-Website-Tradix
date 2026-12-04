@@ -13,7 +13,7 @@
   --ink: #eef2f8;
   --ink-2: #c3ccdb;
   --muted: #8b97ad;
-  --accent: #2f7bff;
+  --accent: #2563eb; /* putih di atas warna ini: kontras 5,2:1 (WCAG AA) */
   --accent-2: #5b9bff;
   --accent-ink: #ffffff;
   --up: #1fc77e;
@@ -157,6 +157,8 @@ p {
   border-block: 1px solid var(--line);
 }
 .section--paper {
+  /* biru lebih gelap di latar terang supaya teks biru tetap terbaca (>= 4,5:1) */
+  --accent: #1d4ed8;
   background: var(--paper);
   color: var(--paper-ink);
   color-scheme: light;
@@ -187,6 +189,9 @@ p {
   }
 }
 
+.grid > * {
+  min-width: 0;
+}
 .grid {
   display: grid;
   gap: clamp(16px, 2vw, 24px);
@@ -255,7 +260,7 @@ p {
   box-shadow: 0 10px 30px -12px rgb(47 123 255 / 0.7);
 }
 .btn--primary:hover {
-  --b-bg: #4489ff;
+  --b-bg: #1d4ed8;
   box-shadow: 0 14px 34px -12px rgb(47 123 255 / 0.85);
 }
 .btn--ghost {

@@ -73,7 +73,12 @@ const { person, href } = Astro.props;
   .name-link:hover {
     color: var(--accent-2);
   }
+  .person > * {
+    min-width: 0;
+  }
   .ig {
+    max-width: 100%;
+    overflow-wrap: anywhere;
     position: relative;
     z-index: 1;
     justify-self: start;

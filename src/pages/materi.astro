@@ -91,6 +91,17 @@ const phases = [
     gap: clamp(32px, 5vw, 72px);
     align-items: start;
   }
+  .layout > *,
+  .phases > *,
+  .timeline > *,
+  .wk > *,
+  .wk-head > * {
+    min-width: 0;
+  }
+  .wk-head h3,
+  .wk-head p {
+    overflow-wrap: anywhere;
+  }
   .phases {
     position: sticky;
     top: calc(var(--header-h) + 24px);
@@ -253,6 +264,24 @@ const phases = [
     .phases {
       position: static;
       grid-template-columns: repeat(3, 1fr);
+    }
+  }
+  @media (max-width: 380px) {
+    .timeline {
+      padding-left: 32px;
+    }
+    .wk::before {
+      left: -28px;
+    }
+    .timeline::before,
+    .timeline::after {
+      left: 7px;
+    }
+    .wk-head {
+      gap: 12px;
+    }
+    .wk-num {
+      font-size: 1.8rem;
     }
   }
   @media (max-width: 680px) {
