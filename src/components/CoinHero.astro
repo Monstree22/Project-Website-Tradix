@@ -4,7 +4,7 @@
 // - Saat dibuka: koin berputar masuk dari kecil. Selalu berputar pelan dan melayang.
 // - Mouse (desktop): koin miring mengikuti arah mouse. Scroll: koin berputar lebih cepat dan naik.
 // - HP: resolusi tetap tajam (sampai 2x), tanpa bloom. "Kurangi animasi": satu frame diam.
-// - Wajah koin digambar dengan canvas (bukan gambar 256px) supaya tetap tajam saat besar.
+// - Wajah koin: logo resmi Tradix (public/images/brand/tradix-logo-silver.webp) di atas cincin yang digambar canvas.
 ---
 
 <div class="coin-stage" aria-hidden="true" data-coin>
@@ -87,28 +87,22 @@
       g.fillText(ch, 0, 0);
       g.restore();
     });
-    // huruf T besar dengan gradien perak
-    const silver = g.createLinearGradient(0, R * 0.55, 0, R * 1.45);
-    silver.addColorStop(0, '#ffffff');
-    silver.addColorStop(0.45, '#c9d6f0');
-    silver.addColorStop(0.55, '#8ea3cc');
-    silver.addColorStop(1, '#e8eefb');
-    g.font = `800 ${size * 0.5}px "Bricolage Grotesque", system-ui, sans-serif`;
-    g.fillStyle = silver;
-    g.shadowColor = 'rgba(91,155,255,0.9)';
-    g.shadowBlur = size * 0.04;
-    g.fillText('T', R * 0.93, R * 1.04);
-    g.shadowBlur = 0;
-    // tiga bar naik di samping T (mengacu ke logo Tradix)
-    const bars = [0.1, 0.17, 0.25];
-    bars.forEach((h, i) => {
-      const x = R * (1.27 + i * 0.09);
-      const grad = g.createLinearGradient(0, R * (1.22 - h * 2), 0, R * 1.22);
-      grad.addColorStop(0, '#5b9bff');
-      grad.addColorStop(1, '#1fc77e');
-      g.fillStyle = grad;
-      g.fillRect(x, R * (1.22 - h * 2), R * 0.055, R * h * 2);
-    });
+    // logo resmi Tradix (perak, latar transparan) di tengah koin
+    const logo = new Image();
+    logo.src = '/images/brand/tradix-logo-silver.webp';
+    try {
+      await logo.decode();
+      const lw = R * 1.08;
+      const lh = (lw * logo.height) / logo.width;
+      g.shadowColor = 'rgba(91,155,255,0.75)';
+      g.shadowBlur = size * 0.03;
+      g.drawImage(logo, R - lw / 2, R - lh / 2 + R * 0.02, lw, lh);
+      g.shadowBlur = 0;
+    } catch {
+      g.font = `800 ${size * 0.5}px "Bricolage Grotesque", system-ui, sans-serif`;
+      g.fillStyle = '#dfe7f7';
+      g.fillText('T', R, R * 1.04);
+    }
     return c;
   }
 
