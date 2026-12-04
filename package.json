@@ -11,6 +11,10 @@
   "dependencies": {
     "@astrojs/sitemap": "^3.7.6",
     "astro": "^7.4.13",
-    "motion": "^14.14.0"
+    "motion": "^14.14.0",
+    "three": "^0.181.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.181.0"
   }
 }
