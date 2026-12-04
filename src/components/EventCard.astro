@@ -1,6 +1,6 @@
 ---
 import Icon from './Icon.astro';
-import { formatDate, posterHeight, type TradixEvent } from '../data/events';
+import { formatDate, formatRange, isOngoing, posterHeight, type TradixEvent } from '../data/events';
 interface Props {
   event: TradixEvent;
   compact?: boolean;
@@ -23,6 +23,7 @@ const { event, compact = false, featured = false } = Astro.props;
     <div class="chips">
       <span class="badge badge--neutral">{event.type}{event.city ? ` · ${event.city}` : ''}</span>
       {event.recurring && <span class="badge badge--up">Rutin</span>}
+      {isOngoing(event) && <span class="badge badge--up live">Sedang berlangsung</span>}
     </div>
     <h3>{event.title}</h3>
     <ul class="facts">
@@ -39,7 +40,7 @@ const { event, compact = false, featured = false } = Astro.props;
         event.date && (
           <li>
             <Icon name="calendar" />
-            {formatDate(event.date)}
+            {event.endDate ? formatRange(event.date, event.endDate) : formatDate(event.date)}
             {event.time ? `, ${event.time}` : ''}
           </li>
         )
@@ -47,12 +48,22 @@ const { event, compact = false, featured = false } = Astro.props;
       <li><Icon name="pin" />{event.place}</li>
     </ul>
     {
+      !compact && event.details && (
+        <ul class="details">
+          {event.details.map((d) => (
+            <li>{d}</li>
+          ))}
+        </ul>
+      )
+    }
+    {
       event.registerUrl && (
         <a class="btn btn--primary register" href={event.registerUrl} target="_blank" rel="noopener">
-          Daftar sekarang <Icon name="arrow" />
+          {event.ctaLabel ?? 'Daftar sekarang'} <Icon name="arrow" />
         </a>
       )
     }
+    {!compact && event.note && <p class="note">{event.note}</p>}
     {
       !compact && event.speakers.length > 0 && (
         <div class="speakers">
@@ -114,6 +125,37 @@ const { event, compact = false, featured = false } = Astro.props;
     }
     .featured .body {
       padding: 18px 10px 10px;
+    }
+  }
+  .details {
+    margin: 0;
+    padding-left: 1.1em;
+    display: grid;
+    gap: 6px;
+    color: var(--ink-2);
+    font-size: 0.93rem;
+  }
+  .details li::marker {
+    color: var(--accent-2);
+  }
+  .note {
+    font-size: 0.82rem;
+    color: var(--muted);
+    border-left: 2px solid var(--warn);
+    padding-left: 10px;
+  }
+  .live::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 0 0 rgb(31 199 126 / 0.6);
+    animation: live-pulse 1.6s ease-out infinite;
+  }
+  @keyframes live-pulse {
+    to {
+      box-shadow: 0 0 0 7px rgb(31 199 126 / 0);
     }
   }
   .register {

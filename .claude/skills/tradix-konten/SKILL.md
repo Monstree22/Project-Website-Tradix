@@ -35,6 +35,7 @@ Site copy is Indonesian, casual but clear ("kamu", not "Anda"). Match the tone o
 - `posterRatio` must match the real poster: `'1/1'` square, `'4/5'` Instagram portrait, or `'a4'` (ratio about 0.71). `prep-image.py` prints the ratio. A wrong value distorts the card's reserved space.
 - `place`: venue name plus district/city only, e.g. `'Agreya Coffee, Tanah Baru'`. Drop street numbers. Posters often include a full address, but the site deliberately keeps it short.
 - `speakers`: copy names and roles exactly as written on the poster. The founder page lists every event where `name === 'Kenzo'`, so keep his name spelled the same.
+- Multi-day events (a trading competition, a promo period) set `date` and `endDate`; they stay "upcoming" until `endDate` and show a "Sedang berlangsung" badge while running. `details` (short bullet list, e.g. rewards) and `note` (terms, risk reminder) show on the full card; `ctaLabel` changes the button text.
 - `registerUrl` is optional. Set it only from a real link (the user's message or the poster itself); it renders a "Daftar sekarang" button.
 
 ## Team (`team.ts`)

@@ -130,7 +130,7 @@ const benefits = [
         </div>
         <a class="link-arrow" href="/tentang/">Kenali komunitasnya <Icon name="arrow" /></a>
       </div>
-      <div class="grid grid-4">
+      <div class:list={['grid', team.length >= 4 ? 'grid-4' : 'grid-3']}>
         {
           team.map((p) => (
             <PersonCard person={p} href={p.group === 'founder' ? '/tentang/founder/' : '/tentang/eksekutif/'} />

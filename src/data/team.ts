@@ -26,16 +26,6 @@ export const team: Person[] = [
     bio: 'Mendirikan Tradix sebagai tempat belajar trading tanpa hype. Rutin membawakan sesi technical analysis di webinar dan meetup Tradix.',
   },
   {
-    slug: 'iqbal',
-    name: 'Iqbal',
-    role: 'Eksekutif Tradix',
-    group: 'eksekutif',
-    photo: '/images/team/iqbal-eksekutif.webp',
-    instagram: 'iqbal_tqys',
-    focus: ['Market Outlook', 'Crypto & Forex'],
-    bio: 'Membawakan Market Outlook mingguan Tradix, membahas kondisi market crypto dan forex untuk minggu berjalan.',
-  },
-  {
     slug: 'zean',
     name: 'Zean',
     role: 'Eksekutif Tradix',

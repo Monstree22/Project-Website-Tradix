@@ -13,7 +13,7 @@ const duties = [
 ];
 ---
 
-<Base title="Eksekutif" description="Tim eksekutif Tradix Community: Iqbal, Zean dan Koh, bersama founder Kenzo.">
+<Base title="Eksekutif" description={`Tim eksekutif Tradix Community: ${executives.map((p) => p.name).join(" dan ")}, bersama founder ${founder.name}.`}>
   <PageHero
     eyebrow="Tentang · Eksekutif"
     title="Tim yang menjalankan Tradix setiap hari"
@@ -29,9 +29,9 @@ const duties = [
       <div class="section-head">
         <span class="eyebrow">Eksekutif</span>
         <h2>Tim eksekutif Tradix Community</h2>
-        <p class="lead">Tiga eksekutif yang menjalankan Tradix bersama founder {founder.name}.</p>
+        <p class="lead">Eksekutif yang menjalankan Tradix bersama founder {founder.name}.</p>
       </div>
-      <div class="grid grid-3">
+      <div class="grid grid-3 execs">
         {executives.map((p) => <PersonCard person={p} />)}
       </div>
       <a class="link-arrow founder-link" href="/tentang/founder/">Kenali founder Tradix, {founder.name}</a>
@@ -61,6 +61,11 @@ const duties = [
 </Base>
 
 <style>
+  @media (min-width: 1001px) {
+    .execs {
+      grid-template-columns: repeat(3, minmax(0, 380px));
+    }
+  }
   .founder-link {
     margin-top: 24px;
   }

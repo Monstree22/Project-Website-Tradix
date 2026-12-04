@@ -27,9 +27,11 @@ import { site } from '../data/site';
       </div>
       {
         upcomingEvents.length > 0 ? (
-          upcomingEvents.length === 1 ? (
+          upcomingEvents.length <= 2 ? (
             <div class="featured-wrap">
-              <EventCard event={upcomingEvents[0]} featured />
+              {upcomingEvents.map((e) => (
+                <EventCard event={e} featured />
+              ))}
             </div>
           ) : (
             <div class="grid grid-3">
@@ -79,6 +81,8 @@ import { site } from '../data/site';
 <style>
   .featured-wrap {
     max-width: 960px;
+    display: grid;
+    gap: 20px;
   }
   .empty {
     grid-template-columns: auto 1fr auto;
