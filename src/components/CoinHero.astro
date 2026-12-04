@@ -1,0 +1,340 @@
+---
+// Objek 3D fokus di hero: koin Tradix dari logam gelap dengan logo "T" perak,
+// dikelilingi cincin orbit bercahaya dan partikel.
+// - Saat dibuka: koin berputar masuk dari kecil. Selalu berputar pelan dan melayang.
+// - Mouse (desktop): koin miring mengikuti arah mouse. Scroll: koin berputar lebih cepat dan naik.
+// - HP: resolusi tetap tajam (sampai 2x), tanpa bloom. "Kurangi animasi": satu frame diam.
+// - Wajah koin digambar dengan canvas (bukan gambar 256px) supaya tetap tajam saat besar.
+---
+
+<div class="coin-stage" aria-hidden="true" data-coin>
+  <canvas data-coin-canvas></canvas>
+</div>
+
+<style>
+  .coin-stage {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .coin-stage canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    opacity: 0;
+    transition: opacity 1s ease;
+  }
+  .coin-stage.ready canvas {
+    opacity: 1;
+  }
+</style>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-coin]');
+  if (root) init(root);
+
+  async function drawFace(size: number) {
+    try {
+      await Promise.all([
+        document.fonts.load('800 400px "Bricolage Grotesque"'),
+        document.fonts.load('500 40px "JetBrains Mono"'),
+      ]);
+    } catch {
+      /* pakai font cadangan */
+    }
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const g = c.getContext('2d')!;
+    const R = size / 2;
+    // dasar: biru navy gelap dengan cahaya di tengah
+    const base = g.createRadialGradient(R * 0.8, R * 0.7, R * 0.1, R, R, R);
+    base.addColorStop(0, '#1b2f5e');
+    base.addColorStop(0.65, '#0d1a36');
+    base.addColorStop(1, '#070d1c');
+    g.fillStyle = base;
+    g.fillRect(0, 0, size, size);
+    // cincin luar + gerigi halus
+    g.strokeStyle = 'rgba(160,190,255,0.55)';
+    g.lineWidth = size * 0.012;
+    g.beginPath();
+    g.arc(R, R, R * 0.9, 0, Math.PI * 2);
+    g.stroke();
+    g.lineWidth = size * 0.004;
+    g.beginPath();
+    g.arc(R, R, R * 0.72, 0, Math.PI * 2);
+    g.stroke();
+    for (let i = 0; i < 120; i++) {
+      const a = (i / 120) * Math.PI * 2;
+      g.strokeStyle = i % 5 ? 'rgba(160,190,255,0.25)' : 'rgba(160,190,255,0.6)';
+      g.lineWidth = size * 0.003;
+      g.beginPath();
+      g.moveTo(R + Math.cos(a) * R * 0.94, R + Math.sin(a) * R * 0.94);
+      g.lineTo(R + Math.cos(a) * R * (i % 5 ? 0.97 : 0.985), R + Math.sin(a) * R * (i % 5 ? 0.97 : 0.985));
+      g.stroke();
+    }
+    // teks melingkar
+    const text = 'TRADIX COMMUNITY • BELAJAR BERSAMA • BERTUMBUH BERSAMA • ';
+    g.font = `500 ${size * 0.04}px "JetBrains Mono", monospace`;
+    g.fillStyle = 'rgba(200,215,245,0.85)';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const chars = [...text];
+    chars.forEach((ch, i) => {
+      const a = (i / chars.length) * Math.PI * 2 - Math.PI / 2;
+      g.save();
+      g.translate(R + Math.cos(a) * R * 0.81, R + Math.sin(a) * R * 0.81);
+      g.rotate(a + Math.PI / 2);
+      g.fillText(ch, 0, 0);
+      g.restore();
+    });
+    // huruf T besar dengan gradien perak
+    const silver = g.createLinearGradient(0, R * 0.55, 0, R * 1.45);
+    silver.addColorStop(0, '#ffffff');
+    silver.addColorStop(0.45, '#c9d6f0');
+    silver.addColorStop(0.55, '#8ea3cc');
+    silver.addColorStop(1, '#e8eefb');
+    g.font = `800 ${size * 0.5}px "Bricolage Grotesque", system-ui, sans-serif`;
+    g.fillStyle = silver;
+    g.shadowColor = 'rgba(91,155,255,0.9)';
+    g.shadowBlur = size * 0.04;
+    g.fillText('T', R * 0.93, R * 1.04);
+    g.shadowBlur = 0;
+    // tiga bar naik di samping T (mengacu ke logo Tradix)
+    const bars = [0.1, 0.17, 0.25];
+    bars.forEach((h, i) => {
+      const x = R * (1.27 + i * 0.09);
+      const grad = g.createLinearGradient(0, R * (1.22 - h * 2), 0, R * 1.22);
+      grad.addColorStop(0, '#5b9bff');
+      grad.addColorStop(1, '#1fc77e');
+      g.fillStyle = grad;
+      g.fillRect(x, R * (1.22 - h * 2), R * 0.055, R * h * 2);
+    });
+    return c;
+  }
+
+  async function init(root: HTMLElement) {
+    const canvas = root.querySelector<HTMLCanvasElement>('[data-coin-canvas]')!;
+    const hero = root.closest('section') ?? root.parentElement!;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const mobile = matchMedia('(max-width: 760px)').matches;
+    const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+    const probe = document.createElement('canvas');
+    if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) return;
+
+    const [THREE, { RoomEnvironment }, faceCanvas] = await Promise.all([
+      import('three'),
+      import('three/examples/jsm/environments/RoomEnvironment.js'),
+      drawFace(mobile ? 1024 : 2048),
+    ]);
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0x000000, 0);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    const scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+    camera.position.set(0, 0, 9);
+
+    // ---------- koin ----------
+    const faceTex = new THREE.CanvasTexture(faceCanvas);
+    faceTex.colorSpace = THREE.SRGBColorSpace;
+    faceTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    // tutup silinder memetakan tekstur 90° terputar: luruskan supaya T tegak
+    faceTex.center.set(0.5, 0.5);
+    faceTex.rotation = Math.PI / 2;
+    const R = 1.6;
+    const coinGeo = new THREE.CylinderGeometry(R, R, 0.26, 160, 1);
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0x3d5f9e, metalness: 1, roughness: 0.28 });
+    const faceMat = new THREE.MeshStandardMaterial({ map: faceTex, metalness: 0.55, roughness: 0.32 });
+    const coin = new THREE.Mesh(coinGeo, [sideMat, faceMat, faceMat]);
+    coin.rotation.x = Math.PI / 2; // wajah koin menghadap kamera
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xcfdcff, metalness: 1, roughness: 0.18 });
+    const rimFront = new THREE.Mesh(new THREE.TorusGeometry(R, 0.05, 24, 180), rimMat);
+    rimFront.position.z = 0.13;
+    const rimBack = rimFront.clone();
+    rimBack.position.z = -0.13;
+    const coinGroup = new THREE.Group();
+    coinGroup.add(coin, rimFront, rimBack);
+    const pivot = new THREE.Group(); // untuk miring mouse/scroll
+    pivot.add(coinGroup);
+    scene.add(pivot);
+
+    // cahaya
+    scene.add(new THREE.AmbientLight(0x8fb0ff, 0.25));
+    const key = new THREE.DirectionalLight(0xffffff, 1.6);
+    key.position.set(3, 4, 6);
+    const rim = new THREE.PointLight(0x2f7bff, 30, 20);
+    rim.position.set(-3, -1, -2);
+    const rim2 = new THREE.PointLight(0x1fc77e, 12, 20);
+    rim2.position.set(3, -2, -1);
+    scene.add(key, rim, rim2);
+
+    // ---------- cincin orbit + titik data ----------
+    const ringMat = (c: number, o: number) =>
+      new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, toneMapped: false, depthWrite: false });
+    const orbits: { ring: InstanceType<typeof THREE.Mesh>; dot: InstanceType<typeof THREE.Mesh>; speed: number; r: number }[] = [];
+    const orbitDefs = [
+      { r: 2.35, tilt: [1.25, 0.2], speed: 0.6, c: 0x5b9bff },
+      { r: 2.8, tilt: [1.05, -0.5], speed: -0.42, c: 0x7fa9ff },
+      { r: 3.3, tilt: [1.4, 0.75], speed: 0.3, c: 0x1fc77e },
+    ];
+    const orbitGroup = new THREE.Group();
+    for (const o of orbitDefs) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(o.r, 0.009, 8, 220), ringMat(o.c, 0.55));
+      ring.rotation.set(o.tilt[0], o.tilt[1], 0);
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 16), ringMat(o.c, 1));
+      ring.add(dot);
+      orbitGroup.add(ring);
+      orbits.push({ ring, dot, speed: o.speed, r: o.r });
+    }
+    scene.add(orbitGroup);
+
+    // partikel latar
+    const PN = mobile ? 260 : 700;
+    const pos = new Float32Array(PN * 3);
+    let seed = 3;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < PN; i++) {
+      const rr = 3.5 + rnd() * 9;
+      const a = rnd() * Math.PI * 2;
+      pos[i * 3] = Math.cos(a) * rr;
+      pos[i * 3 + 1] = (rnd() - 0.5) * 9;
+      pos[i * 3 + 2] = Math.sin(a) * rr - 4;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const stars = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0x9db8ff, size: 0.03, transparent: true, opacity: 0.75, depthWrite: false }));
+    scene.add(stars);
+
+    // bloom di desktop
+    let composer: any = null;
+    if (!mobile && !reduce) {
+      try {
+        const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all([
+          import('three/examples/jsm/postprocessing/EffectComposer.js'),
+          import('three/examples/jsm/postprocessing/RenderPass.js'),
+          import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+          import('three/examples/jsm/postprocessing/OutputPass.js'),
+        ]);
+        composer = new EffectComposer(renderer);
+        composer.addPass(new RenderPass(scene, camera));
+        composer.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.55, 0.6, 0.55));
+        composer.addPass(new OutputPass());
+      } catch {
+        composer = null;
+      }
+    }
+
+    // ---------- ukuran & posisi ----------
+    // Layar lebar: koin di kanan, teks di kiri. Layar sempit (HP): koin di atas, teks di bawah.
+    let baseY = 0, baseX = 0;
+    const resize = () => {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w || !h) return;
+      renderer.setSize(w, h, false);
+      composer?.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      const narrow = w / h < 0.8;
+      const halfW = Math.tan((camera.fov * Math.PI) / 360) * camera.position.z * camera.aspect;
+      baseY = narrow ? 1.75 : 0.1;
+      baseX = narrow ? 0 : Math.min(halfW * 0.5, 2.6);
+      const s = narrow ? Math.min(1, (w / h) * 1.35) : 1;
+      pivot.scale.setScalar(s * (narrow ? 0.82 : 1));
+      orbitGroup.scale.setScalar(s);
+    };
+    resize();
+    new ResizeObserver(resize).observe(canvas);
+
+    // ---------- animasi ----------
+    let mx = 0, my = 0, tmx = 0, tmy = 0, sp = 0;
+    const t0 = performance.now();
+    let running = true;
+    let fpsFrames = 0, fpsStart = 0, degraded = false;
+    const ease = (t: number) => 1 - Math.pow(1 - t, 4);
+
+    function frame(now: number) {
+      if (!running) return;
+      const t = (now - t0) / 1000;
+      const intro = reduce ? 1 : Math.min(1, t / 1.8);
+      const e = ease(intro);
+      mx += (tmx - mx) * 0.05;
+      my += (tmy - my) * 0.05;
+
+      coinGroup.rotation.y = reduce ? 0.35 : (1 - e) * Math.PI * 3 + t * 0.45 + sp * Math.PI * 2;
+      pivot.rotation.x = my * 0.35 + Math.sin(t * 0.6) * 0.05;
+      pivot.rotation.z = -mx * 0.12;
+      pivot.position.y = baseY + Math.sin(t * 1.1) * 0.08 + sp * 1.2;
+      pivot.position.x = baseX;
+      orbitGroup.position.x = baseX;
+      const sc = 0.35 + e * 0.65;
+      coinGroup.scale.setScalar(sc);
+      orbitGroup.position.y = pivot.position.y;
+      orbitGroup.rotation.y = t * 0.08 + mx * 0.3;
+      orbitGroup.scale.setScalar((pivot.scale.x / 0.82 || 1) * (0.6 + e * 0.4 + sp * 0.4));
+      for (const o of orbits) {
+        const a = t * o.speed * 2;
+        o.dot.position.set(Math.cos(a) * o.r, Math.sin(a) * o.r, 0);
+        (o.ring.material as any).opacity = 0.55 * e;
+      }
+      stars.rotation.y = t * 0.02;
+
+      if (composer) composer.render();
+      else renderer.render(scene, camera);
+
+      if (!degraded && intro >= 1 && composer) {
+        if (!fpsStart) fpsStart = now;
+        fpsFrames++;
+        if (now - fpsStart > 2000) {
+          if (fpsFrames / ((now - fpsStart) / 1000) < 40) {
+            degraded = true;
+            composer = null;
+            renderer.setPixelRatio(1);
+            resize();
+          }
+          fpsFrames = 0;
+          fpsStart = now;
+        }
+      }
+      if (!reduce) requestAnimationFrame(frame);
+    }
+
+    root.classList.add('ready');
+    if (reduce) {
+      frame(performance.now());
+      return;
+    }
+    const onScroll = () => {
+      sp = Math.min(1, Math.max(0, window.scrollY / (hero.offsetHeight * 0.9)));
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    if (finePointer) {
+      hero.addEventListener('pointermove', (ev) => {
+        const r = hero.getBoundingClientRect();
+        tmx = ((ev.clientX - r.left) / r.width - 0.5) * 2;
+        tmy = ((ev.clientY - r.top) / r.height - 0.5) * 2;
+      });
+      hero.addEventListener('pointerleave', () => (tmx = tmy = 0));
+    }
+    let inView = true;
+    const setRun = (on: boolean) => {
+      if (on && !running) {
+        running = true;
+        requestAnimationFrame(frame);
+      } else if (!on) running = false;
+    };
+    new IntersectionObserver(([en]) => {
+      inView = en.isIntersecting;
+      setRun(inView && !document.hidden);
+    }).observe(hero);
+    document.addEventListener('visibilitychange', () => setRun(inView && !document.hidden));
+    requestAnimationFrame(frame);
+  }
+</script>

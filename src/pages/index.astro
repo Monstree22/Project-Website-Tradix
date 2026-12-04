@@ -1,8 +1,8 @@
 ---
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
-import MarketTicker from '../components/MarketTicker.astro';
-import ThreeHero from '../components/ThreeHero.astro';
+import CoinHero from '../components/CoinHero.astro';
+import CryptoTicker from '../components/CryptoTicker.astro';
 import ScrollStory from '../components/ScrollStory.astro';
 import PromoVideo from '../components/PromoVideo.astro';
 import PersonCard from '../components/PersonCard.astro';
@@ -32,11 +32,11 @@ const benefits = [
 
 <Base>
   <section class="hero">
-    <ThreeHero />
+    <CoinHero />
     <div class="wrap hero-grid">
       <div class="hero-copy" data-enter>
         <span class="eyebrow">Official Partner BingX · Gratis</span>
-        <h1>Belajar trading crypto & forex dari nol, bareng {stats[0].value} trader Indonesia</h1>
+        <h1>Belajar trading dari nol, <em>bareng {stats[0].value} trader</em> Indonesia</h1>
         <p class="lead">
           Tradix adalah komunitas edukasi, bukan grup sinyal. Roadmap 8 minggu, webinar, bedah chart dan meetup offline,
           semuanya tanpa biaya.
@@ -62,7 +62,7 @@ const benefits = [
     </div>
   </section>
 
-  <MarketTicker />
+  <CryptoTicker />
 
   <ScrollStory />
 
@@ -187,8 +187,8 @@ const benefits = [
     padding-top: calc(var(--header-h) + 40px);
     padding-bottom: 56px;
     background:
-      radial-gradient(50% 60% at 78% 40%, rgb(47 123 255 / 0.22), transparent 70%),
-      radial-gradient(40% 40% at 10% 100%, rgb(31 199 126 / 0.08), transparent 70%),
+      radial-gradient(45% 60% at 74% 48%, rgb(47 123 255 / 0.2), transparent 70%),
+      radial-gradient(30% 40% at 80% 70%, rgb(31 199 126 / 0.08), transparent 70%),
       var(--bg);
     overflow: hidden;
   }
@@ -196,8 +196,7 @@ const benefits = [
     position: relative;
     z-index: 1;
     display: grid;
-    grid-template-columns: minmax(0, 680px);
-    gap: clamp(32px, 5vw, 72px);
+    grid-template-columns: minmax(0, 600px);
     align-items: center;
   }
   .hero-copy {
@@ -206,8 +205,16 @@ const benefits = [
     justify-items: start;
   }
   .hero-copy h1 {
-    font-size: clamp(2.5rem, 5.2vw, 4.4rem);
-    max-width: 15ch;
+    font-size: clamp(2.6rem, 5.4vw, 4.8rem);
+    letter-spacing: -0.035em;
+    max-width: 14ch;
+  }
+  .hero-copy h1 :global(em) {
+    font-style: normal;
+    background: linear-gradient(90deg, var(--accent-2), var(--up));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
   }
   .hero-stats {
     display: grid;
@@ -355,6 +362,30 @@ const benefits = [
     .hero-grid {
       grid-template-columns: 1fr;
     }
+  }
+  @media (max-aspect-ratio: 4/5) {
+    .hero {
+      align-items: end;
+      padding-top: calc(var(--header-h) + 40svh);
+    }
+    .hero-copy {
+      justify-items: center;
+      text-align: center;
+    }
+    .hero-copy h1 {
+      margin-inline: auto;
+    }
+    .hero-copy .lead {
+      margin-inline: auto;
+    }
+    .hero-copy .btn-row {
+      justify-content: center;
+    }
+    .hero-stats {
+      justify-content: center;
+    }
+  }
+  @media (max-width: 1000px) {
     .weeks {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }

@@ -5,6 +5,14 @@
 import Icon from './Icon.astro';
 import { site, stats } from '../data/site';
 
+// poster asli untuk adegan terakhir (rasio 4:5)
+const posters = [
+  '/images/events/meetup-bogor.webp',
+  '/images/events/webinar-makro.webp',
+  '/images/events/bingx-partner.webp',
+  '/images/events/trivtalks-bekasi.webp',
+];
+
 const scenes = [
   { kicker: '01 · Market', words: ['Market', 'crypto', 'bergerak', '24', 'jam,', '7', 'hari', 'seminggu.'], accent: [3, 4] },
   { kicker: '02 · Tanpa arah', words: ['Tanpa', 'arah,', 'banyak', 'yang', 'masuk', 'di', 'pucuk', 'lalu', 'panik', 'di', 'dasar.'], accent: [6, 8] },
@@ -71,18 +79,14 @@ const scenes = [
             ))
           }
         </svg>
-        {/* 3: komunitas: titik-titik yang saling terhubung */}
-        <svg class="vis v3" viewBox="0 0 400 300" data-vis="3">
+        {/* 3: poster event asli Tradix terbuka seperti kipas */}
+        <div class="vis v3 fan" data-vis="3">
           {
-            Array.from({ length: 26 }, (_, i) => {
-              const a = (i / 26) * Math.PI * 2;
-              const r = 70 + (i % 3) * 38;
-              return <circle class="node" cx={200 + Math.cos(a) * r} cy={150 + Math.sin(a) * r * 0.72} r={i % 4 ? 4 : 7} style={`--i:${i}`} />;
-            })
+            posters.map((src, i) => (
+              <img src={src} alt="" width="900" height="1125" loading="lazy" style={`--i:${i};--n:${posters.length}`} />
+            ))
           }
-          <circle cx="200" cy="150" r="30" class="core" />
-          <text x="200" y="157" text-anchor="middle" class="core-t">T</text>
-        </svg>
+        </div>
       </div>
     </div>
     <div class="story-progress" aria-hidden="true">
@@ -146,7 +150,7 @@ const scenes = [
 
   /* ---------- mode pin (JS aktif, animasi diizinkan) ---------- */
   .story.pinned {
-    height: 420vh;
+    height: 340vh;
   }
   .story.pinned .story-pin {
     position: sticky;
@@ -217,6 +221,7 @@ const scenes = [
   }
   .vis {
     position: absolute;
+    max-width: 100%;
     inset: 0;
     width: 100%;
     height: 100%;
@@ -305,30 +310,31 @@ const scenes = [
   .dot.lit text {
     fill: var(--ink);
   }
-  .node {
-    fill: var(--accent-2);
+  .fan {
+    display: grid;
+    place-items: center;
+  }
+  .fan img {
+    grid-area: 1 / 1;
+    width: 46%;
+    height: auto;
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    border-radius: 14px;
+    border: 1px solid var(--line-2);
+    box-shadow: 0 30px 60px -25px rgb(0 0 0 / 0.85);
+    transform-origin: 50% 120%;
+    transform: rotate(0deg) translateY(30px) scale(0.9);
     opacity: 0;
-    transform-box: fill-box;
-    transform-origin: center;
-    transform: scale(0);
     transition:
-      opacity 0.4s ease,
-      transform 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
-    transition-delay: calc(var(--i) * 35ms);
+      transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 0.5s ease;
+    transition-delay: calc(var(--i) * 90ms);
   }
-  .v3.on .node {
-    opacity: 0.85;
-    transform: none;
+  .v3.on img {
+    opacity: 1;
+    transform: rotate(calc((var(--i) - (var(--n) - 1) / 2) * 13deg)) translateY(0) scale(1);
   }
-  .core {
-    fill: var(--accent);
-    filter: drop-shadow(0 0 18px rgb(47 123 255 / 0.9));
-  }
-  .core-t {
-    font: 800 24px var(--font-display);
-    fill: #fff;
-  }
-
   .story.pinned .story-progress {
     position: absolute;
     right: max(16px, env(safe-area-inset-right, 0px));

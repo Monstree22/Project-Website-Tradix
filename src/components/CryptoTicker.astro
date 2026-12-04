@@ -1,0 +1,138 @@
+---
+// Ticker harga crypto 24 jam (data asli dari Binance, diperbarui tiap 30 detik).
+// Menggantikan widget TradingView supaya tampil gelap dan menyatu dengan tema.
+// Berjalan pelan ke kiri; berhenti saat disentuh/hover dan saat "kurangi animasi" aktif.
+const SYMBOLS = [
+  { s: 'BTCUSDT', n: 'BTC' },
+  { s: 'ETHUSDT', n: 'ETH' },
+  { s: 'SOLUSDT', n: 'SOL' },
+  { s: 'BNBUSDT', n: 'BNB' },
+  { s: 'XRPUSDT', n: 'XRP' },
+  { s: 'DOGEUSDT', n: 'DOGE' },
+  { s: 'PAXGUSDT', n: 'GOLD (PAXG)' },
+];
+---
+
+<div class="cticker" data-ticker data-symbols={JSON.stringify(SYMBOLS)} aria-label="Harga crypto 24 jam dari Binance">
+  <div class="track" data-track>
+    {
+      [0, 1].map((copy) => (
+        <ul aria-hidden={copy === 1 ? 'true' : undefined}>
+          {SYMBOLS.map((x) => (
+            <li data-sym={x.s}>
+              <span class="n">{x.n}</span>
+              <span class="p mono">—</span>
+              <span class="c mono">—</span>
+            </li>
+          ))}
+        </ul>
+      ))
+    }
+  </div>
+  <span class="src mono">Binance · 24j</span>
+</div>
+
+<style>
+  .cticker {
+    position: relative;
+    display: flex;
+    align-items: center;
+    border-block: 1px solid var(--line);
+    background: var(--bg-2);
+    overflow: hidden;
+    min-height: 52px;
+  }
+  .track {
+    display: flex;
+    width: max-content;
+    animation: tick 40s linear infinite;
+  }
+  .cticker:hover .track {
+    animation-play-state: paused;
+  }
+  ul {
+    display: flex;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  li {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 14px 28px;
+    border-right: 1px solid var(--line);
+    white-space: nowrap;
+    font-size: 0.92rem;
+  }
+  .n {
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .p {
+    color: var(--ink-2);
+  }
+  .c {
+    font-size: 0.85rem;
+  }
+  .c.up {
+    color: var(--up);
+  }
+  .c.down {
+    color: var(--down);
+  }
+  .src {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    padding: 0 14px 0 36px;
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    background: linear-gradient(90deg, transparent, var(--bg-2) 30%);
+  }
+  @keyframes tick {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .track {
+      animation: none;
+    }
+  }
+</style>
+
+<script>
+  const el = document.querySelector<HTMLElement>('[data-ticker]');
+  if (el) {
+    const syms: { s: string }[] = JSON.parse(el.dataset.symbols || '[]');
+    const fmt = (p: number) =>
+      p >= 100 ? p.toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : p >= 1 ? p.toFixed(3) : p.toFixed(5);
+    const load = async () => {
+      try {
+        const url = `https://data-api.binance.vision/api/v3/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(syms.map((x) => x.s)))}`;
+        const r = await fetch(url, { cache: 'no-store' });
+        if (!r.ok) return;
+        const data: { symbol: string; lastPrice: string; priceChangePercent: string }[] = await r.json();
+        for (const d of data) {
+          const ch = parseFloat(d.priceChangePercent);
+          el.querySelectorAll<HTMLElement>(`[data-sym="${d.symbol}"]`).forEach((li) => {
+            li.querySelector('.p')!.textContent = '$' + fmt(parseFloat(d.lastPrice));
+            const c = li.querySelector<HTMLElement>('.c')!;
+            c.textContent = `${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch).toFixed(2)}%`;
+            c.className = `c mono ${ch >= 0 ? 'up' : 'down'}`;
+          });
+        }
+      } catch {
+        /* biarkan tanda — */
+      }
+    };
+    load();
+    setInterval(() => !document.hidden && load(), 30000);
+  }
+</script>
