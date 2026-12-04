@@ -81,6 +81,20 @@ Kalau pakai Claude Code di repo ini, skill **`tradix-konten`** (`.claude/skills/
 
 Hosting statis lain (Netlify, Vercel, Cloudflare Pages): build command `npm run build`, output folder `dist`, plus environment variable `SITE_URL`.
 
+## Video promo (Remotion)
+
+Sumber video ada di folder `video/` (project terpisah, tidak ikut di-build oleh website).
+
+```bash
+cd video
+npm install
+npm run studio            # preview & edit di browser
+npm run render            # 16:9 → video/out/tradix-promo.mp4 (salin ke public/video/ untuk landing page)
+npm run render:vertical   # 9:16 → video/out/tradix-promo-vertical.mp4 (Reels/TikTok)
+```
+
+Teks, angka dan durasi adegan diatur di `video/src/Promo.tsx`. Font tersimpan lokal di `video/public/fonts`.
+
 ## Catatan
 
 - Ticker harga di beranda memakai widget gratis TradingView (data live, tanpa API key).
