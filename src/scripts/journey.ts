@@ -107,7 +107,7 @@ const skyFrag = /* glsl */ `
     float k = h31(id + 5.0);
     tint = mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.86, 0.7), k);
     float tw = 0.7 + 0.3 * sin(uTime * (1.3 + h * 3.0) + h * 40.0);
-    return s * pow((h - th) / (1.0 - th), 1.6) * tw;
+    return s * pow(max((h - th) / (1.0 - th), 0.0), 1.6) * tw;
   }
   void main() {
     vec3 d = normalize(vDir);
@@ -120,7 +120,9 @@ const skyFrag = /* glsl */ `
     col += vec3(0.12, 0.16, 0.3) * exp(-up * 4.0) * 0.05;
     // bima sakti tipis
     vec3 bn = normalize(vec3(0.35, 0.82, 0.45));
-    float band = exp(-pow(dot(d, bn) * 3.4, 2.0));
+    // pow() dengan basis negatif = NaN di GPU Apple; satu piksel NaN menyebar lewat bloom jadi layar hitam. Pakai x * x
+    float bd = dot(d, bn) * 3.4;
+    float band = exp(-bd * bd);
     float mw = band * smoothstep(0.35, 0.8, fbm(d * 4.0)) * (0.55 + 0.45 * fbm(d * 11.0));
     col += vec3(0.07, 0.075, 0.1) * mw * 0.55 * smoothstep(0.05, 0.4, up) * uStars;
     // bintang
@@ -139,7 +141,7 @@ const skyFrag = /* glsl */ `
       vec3 a1 = normalize(cross(uMoonDir, vec3(0.0, 1.0, 0.0)));
       vec3 a2 = cross(a1, uMoonDir);
       vec2 q = vec2(dot(d, a1), dot(d, a2)) / R;
-      float z = sqrt(max(0.0, 1.0 - dot(q, q)));
+      float z = sqrt(max(1e-4, 1.0 - dot(q, q)));
       vec3 nrm = vec3(q, z);
       vec3 sunL = normalize(vec3(0.62, 0.28, 0.73));
       float lam = smoothstep(-0.05, 0.25, dot(nrm, sunL));
@@ -147,7 +149,7 @@ const skyFrag = /* glsl */ `
       float crat = fbm(vec3(q * 7.0, 7.0));
       float pits = smoothstep(0.62, 0.7, n3(vec3(q * 18.0, 1.0))) * 0.25;
       vec3 alb = vec3(0.86, 0.85, 0.82) * (1.0 - mare * 0.38) * (0.82 + 0.34 * crat) * (1.0 - pits);
-      float limb = 0.55 + 0.45 * pow(z, 0.5);
+      float limb = 0.55 + 0.45 * sqrt(max(z, 1e-4)); // sqrt(0) bisa NaN di sebagian GPU
       vec3 moon = alb * (lam * 3.4 * limb + 0.025);
       float aa = fwidth(md) * 1.5;
       col = mix(col, moon, smoothstep(R + aa, R - aa, md));
@@ -166,7 +168,7 @@ const skyFrag = /* glsl */ `
     col = mix(col, red, uHot * 0.55);
     float lum = dot(col, vec3(0.3, 0.59, 0.11));
     col = mix(col, vec3(lum) * vec3(0.85, 0.92, 1.1), uCold * 0.6);
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(min(max(col, vec3(0.0)), vec3(64.0)), 1.0); // buang NaN/inf sebelum bloom
   }
 `;
 
@@ -316,7 +318,8 @@ const roadFrag = /* glsl */ `
     base += vec3(0.07) * stripe(ax - 6.0, 0.05);
     // genangan cahaya lampu jalan (tiang di x = +-6.6, tiap 14 unit)
     float zl = mod(vW.z, 14.0) - 7.0;
-    float pool = exp(-zl * zl / 9.0) * exp(-pow(ax - 6.0, 2.0) / 7.0);
+    float dx = ax - 6.0;
+    float pool = exp(-zl * zl / 9.0) * exp(-dx * dx / 7.0);
     vec3 col = base + vec3(1.0, 0.6, 0.28) * pool * (0.05 + 0.16 * wet);
     #ifdef HAS_REFL
     vec2 st = vUv.xy / vUv.w;
@@ -330,7 +333,7 @@ const roadFrag = /* glsl */ `
     col += refl * mix(0.16, 0.8, wet);
     #endif
     col = mix(col, uFog, smoothstep(uNear * 0.6, uFar, vDepth));
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(min(max(col, vec3(0.0)), vec3(64.0)), 1.0);
   }
 `;
 
@@ -797,7 +800,8 @@ export async function initJourney(root: HTMLElement, onFail: () => void = () => 
     grd.addColorStop(1, 'rgba(30,200,140,0.14)');
     g.fillStyle = grd;
     g.beginPath();
-    g.roundRect(8, 8, 1008, 368, 36);
+    if (g.roundRect) g.roundRect(8, 8, 1008, 368, 36);
+    else g.rect(8, 8, 1008, 368); // Safari lama belum punya roundRect
     g.fill();
     g.lineWidth = 4;
     g.strokeStyle = 'rgba(160,215,255,0.85)';
