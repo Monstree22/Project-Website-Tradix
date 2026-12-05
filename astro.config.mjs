@@ -7,5 +7,5 @@ export default defineConfig({
   site: process.env.SITE_URL ?? 'https://tradix-community.vercel.app',
   trailingSlash: 'always',
   build: { format: 'directory' },
-  integrations: [sitemap()],
+  integrations: [sitemap({ filter: (page) => !page.includes('/preview/') })],
 });
