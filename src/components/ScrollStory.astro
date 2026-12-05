@@ -71,13 +71,11 @@ const scenes = [
         <div class="vis weeks" data-vis="2">
           <div class="weeks-head">
             <span>Roadmap belajar Tradix</span>
-            <b>8 minggu</b>
           </div>
           <ol>
             {
               roadmap.map((w) => (
                 <li>
-                  <span class="num mono">Minggu {String(w.week).padStart(2, '0')}</span>
                   <span class="t">{w.title}</span>
                 </li>
               ))
@@ -328,10 +326,6 @@ const scenes = [
     font-size: 0.86rem;
     color: var(--muted);
   }
-  .weeks-head b {
-    color: var(--ink);
-    font: 600 0.86rem/1.2 var(--font-mono);
-  }
   .weeks ol {
     list-style: none;
     margin: 0;
@@ -342,7 +336,7 @@ const scenes = [
   }
   .weeks li {
     display: grid;
-    grid-template-columns: max-content 1fr;
+    grid-template-columns: 1fr;
     align-items: center;
     gap: 14px;
     padding: 0 4px;
@@ -353,11 +347,6 @@ const scenes = [
   }
   .weeks li:last-child {
     border-bottom: 0;
-  }
-  .weeks .num {
-    font-size: 0.74rem;
-    letter-spacing: 0.04em;
-    color: var(--accent-2);
   }
   .weeks .t {
     overflow: hidden;
