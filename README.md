@@ -89,7 +89,7 @@ Sumber video ada di folder `video/` (project terpisah, tidak ikut di-build oleh 
 cd video
 npm install
 npm run studio            # preview & edit di browser
-npm run render            # 16:9 → video/out/tradix-promo.mp4 (salin ke public/video/ untuk landing page)
+npm run render            # 16:9 → video/out/tradix-promo.mp4 (untuk YouTube/Instagram; tidak dipakai di website)
 npm run render:vertical   # 9:16 → video/out/tradix-promo-vertical.mp4 (Reels/TikTok)
 ```
 
