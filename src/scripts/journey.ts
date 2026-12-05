@@ -396,18 +396,43 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
+// teks bab, penghitung, progress bar: dipakai juga sebelum 3D siap (atau bila 3D gagal) supaya layar tidak kosong
+export function createHud(root: HTMLElement) {
+  const chapters = [...root.querySelectorAll<HTMLElement>('[data-j-chapter]')];
+  const counter = root.querySelector<HTMLElement>('[data-j-count]');
+  const bar = root.querySelector<HTMLElement>('[data-j-bar]');
+  const hint = root.querySelector<HTMLElement>('[data-j-hint]');
+  return (cur: number) => {
+    chapters.forEach((el, i) => {
+      const s0 = i * 0.25;
+      const fadeIn = i === 0 ? smooth(0.01, 0.05, cur) : smooth(s0 + 0.015, s0 + 0.06, cur);
+      const fadeOut = i === chapters.length - 1 ? 1 : 1 - smooth(s0 + 0.2, s0 + 0.24, cur);
+      const a = fadeIn * fadeOut;
+      el.style.opacity = a.toFixed(3);
+      el.style.visibility = a < 0.02 ? 'hidden' : 'visible';
+      el.style.transform = `translate3d(0, ${((1 - a) * 18).toFixed(1)}px, 0)`;
+    });
+    if (counter) counter.textContent = String(Math.min(chapters.length, Math.floor(cur * 4) + 1)).padStart(2, '0');
+    if (bar) bar.style.setProperty('--jp', cur.toFixed(4));
+    if (hint) hint.style.opacity = (1 - smooth(0.01, 0.05, cur)).toFixed(3);
+  };
+}
+
+export function scrollProgress(root: HTMLElement) {
+  const rect = root.getBoundingClientRect();
+  return clamp(-rect.top / Math.max(1, root.offsetHeight - innerHeight));
+}
+
 export type JourneyApi = {
   setProgress: (p: number, immediate?: boolean) => void;
   renderAt: (time: number) => void;
 };
 
-export async function initJourney(root: HTMLElement): Promise<JourneyApi | null> {
+// onFail dipanggil bila 3D berhenti di tengah jalan (konteks WebGL hilang, error, atau hasil render hitam)
+export async function initJourney(root: HTMLElement, onFail: () => void = () => {}): Promise<JourneyApi | null> {
   const canvas = root.querySelector<HTMLCanvasElement>('[data-j-canvas]')!;
   const stage = root.querySelector<HTMLElement>('[data-j-stage]')!;
-  const chapters = [...root.querySelectorAll<HTMLElement>('[data-j-chapter]')];
-  const counter = root.querySelector<HTMLElement>('[data-j-count]');
-  const bar = root.querySelector<HTMLElement>('[data-j-bar]');
-  const hint = root.querySelector<HTMLElement>('[data-j-hint]');
+  const hud = createHud(root);
   const params = new URLSearchParams(location.search);
   const capture = params.has('capture');
 
@@ -434,6 +459,7 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   let renderer: T.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    if (!renderer.getContext()) throw new Error('no context');
   } catch {
     root.classList.add('j-nogl');
     return null;
@@ -739,7 +765,11 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   // ---------- post ----------
   const composer = new EffectComposer(
     renderer,
-    new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: lowPower ? 0 : 4 }),
+    // sebagian GPU HP tidak bisa render ke HalfFloat: tanpa cek ini hasilnya layar hitam
+    new THREE.WebGLRenderTarget(1, 1, {
+      type: renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType,
+      samples: lowPower ? 0 : 4,
+    }),
   );
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), small ? 0.38 : 0.42, 0.45, 0.82);
@@ -900,20 +930,7 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
 
     updateCars(time);
 
-    // teks per bab
-    chapters.forEach((el, i) => {
-      const s0 = i * 0.25;
-      const fadeIn = i === 0 ? smooth(0.01, 0.05, cur) : smooth(s0 + 0.015, s0 + 0.06, cur);
-      const fadeOut = i === chapters.length - 1 ? 1 : 1 - smooth(s0 + 0.2, s0 + 0.24, cur);
-      const a = fadeIn * fadeOut;
-      el.style.opacity = a.toFixed(3);
-      el.style.visibility = a < 0.02 ? 'hidden' : 'visible';
-      el.style.transform = `translate3d(0, ${((1 - a) * 18).toFixed(1)}px, 0)`;
-    });
-    if (counter) counter.textContent = String(Math.min(chapters.length, Math.floor(cur * 4) + 1)).padStart(2, '0');
-    if (bar) bar.style.setProperty('--jp', cur.toFixed(4));
-    if (hint) hint.style.opacity = (1 - smooth(0.01, 0.05, cur)).toFixed(3);
-
+    hud(cur);
 
     bloom.enabled = useBloom;
     composer.render(dt);
@@ -921,9 +938,7 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
 
   // ---------- scroll ----------
   function readScroll() {
-    const rect = root.getBoundingClientRect();
-    const total = root.offsetHeight - innerHeight;
-    target = clamp(-rect.top / Math.max(1, total));
+    target = scrollProgress(root);
   }
   readScroll();
   cur = target;
@@ -935,10 +950,50 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   let raf = 0;
   let slow = 0;
   let samples = 0;
+  let dead = false;
+  function fail() {
+    if (dead) return;
+    dead = true;
+    running = false;
+    cancelAnimationFrame(raf);
+    io.disconnect();
+    root.classList.remove('j-live');
+    onFail();
+  }
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    fail();
+  });
+  // cek hasil render pertama: bila seluruh layar hitam, kembali ke tampilan tanpa 3D
+  const gl = renderer.getContext();
+  function looksBlack() {
+    const px = new Uint8Array(4);
+    let max = 0;
+    for (let i = 1; i < 6; i++)
+      for (let j = 1; j < 6; j++) {
+        gl.readPixels(Math.floor((gl.drawingBufferWidth * i) / 6), Math.floor((gl.drawingBufferHeight * j) / 6), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        max = Math.max(max, px[0], px[1], px[2]);
+      }
+    return max < 6;
+  }
+  let checked = 0;
   function loop(now: number) {
+    if (dead) return;
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
     last = now;
-    frame(dt);
+    try {
+      frame(dt);
+    } catch (err) {
+      console.error(err);
+      return fail();
+    }
+    if (checked < 3) {
+      // diperiksa di frame ke-3 (frame awal bisa masih menyiapkan shader)
+      if (++checked === 3) {
+        if (looksBlack()) return fail();
+        root.classList.add('j-live');
+      }
+    }
     samples++;
     if (dt > 0.028) slow++;
     if (samples === 90) {
@@ -972,7 +1027,7 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   );
   io.observe(root);
   root.classList.add('j-ready');
-  if (!capture) frame(0.016);
+  if (capture) root.classList.add('j-live');
 
   return {
     setProgress(p: number, immediate = false) {
