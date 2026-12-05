@@ -1,11 +1,15 @@
 ---
 // Cerita scroll yang di-pin: layar menempel dan berganti 4 adegan selama di-scroll.
-// Setiap adegan punya kalimat kinetic (kata muncul bergantian) + visual SVG yang tergambar mengikuti scroll.
+// Visual dibuat seperti yang dilihat trader sungguhan:
+//   01 · chart BTC/USDT 1 jam asli dari Binance (live), candle tercetak mengikuti scroll
+//   02 · chart yang sama gayanya, ditandai "Ilustrasi" pola FOMO lalu panik
+//   03 · kartu progres 8 modul asli Tradix
+//   04 · poster event asli Tradix terbuka seperti kipas
 // Tanpa JS atau dengan "kurangi animasi": adegan tampil bertumpuk biasa (semua teks terbaca).
 import Icon from './Icon.astro';
 import { site, stats } from '../data/site';
+import { roadmap } from '../data/materi';
 
-// poster asli untuk adegan terakhir (rasio 4:5)
 const posters = [
   '/images/events/meetup-bogor.webp',
   '/images/events/webinar-makro.webp',
@@ -21,10 +25,8 @@ const scenes = [
 ];
 ---
 
-<section class="story" data-story data-posters={JSON.stringify(posters)} aria-label="Kenapa belajar di Tradix">
+<section class="story" data-story aria-label="Kenapa belajar di Tradix">
   <div class="story-pin">
-    <canvas class="story-canvas" data-story-canvas aria-hidden="true"></canvas>
-    <div class="story-labels" data-story-labels aria-hidden="true"></div>
     <div class="wrap story-grid">
       <div class="story-text">
         {
@@ -54,35 +56,40 @@ const scenes = [
       </div>
 
       <div class="story-visual" aria-hidden="true">
-        {/* 0: jam 24/7 + garis harga terus berjalan */}
-        <svg class="vis v0" viewBox="0 0 400 300" data-vis="0">
-          <text x="200" y="150" text-anchor="middle" class="big">24/7</text>
-          <path class="draw up" pathLength="1" d="M10 230 L40 214 L62 222 L90 190 L118 200 L146 160 L170 176 L198 140 L226 152 L254 118 L280 132 L306 96 L334 110 L362 78 L390 90" />
-        </svg>
-        {/* 1: pump lalu dump, dengan penanda FOMO dan panik */}
-        <svg class="vis v1" viewBox="0 0 400 300" data-vis="1">
-          <path class="draw up" pathLength="1" d="M10 250 L60 236 L100 226 L140 190 L170 120 L196 60" />
-          <path class="draw down" pathLength="1" d="M196 60 L222 120 L250 200 L280 240 L320 262 L390 268" style="--delay:0.45" />
-          <g class="tag t1"><circle cx="196" cy="60" r="7" /><text x="196" y="38" text-anchor="middle">Beli karena FOMO</text></g>
-          <g class="tag t2"><circle cx="320" cy="262" r="7" /><text x="320" y="292" text-anchor="middle">Jual karena panik</text></g>
-        </svg>
-        {/* 2: 8 titik roadmap terisi */}
-        <svg class="vis v2" viewBox="0 0 400 300" data-vis="2">
-          <line x1="40" x2="360" y1="150" y2="150" class="track" />
-          <line x1="40" x2="360" y1="150" y2="150" class="draw accent" pathLength="1" />
-          {
-            Array.from({ length: 8 }, (_, i) => (
-              <g class="dot" style={`--i:${i}`}>
-                <circle cx={40 + i * (320 / 7)} cy="150" r="11" />
-                <text x={40 + i * (320 / 7)} y={i % 2 ? 196 : 118} text-anchor="middle">
-                  M{i + 1}
-                </text>
-              </g>
-            ))
-          }
-        </svg>
-        {/* 3: poster event asli Tradix terbuka seperti kipas */}
-        <div class="vis v3 fan" data-vis="3">
+        {/* 01 & 02: panel chart ala terminal trading */}
+        <div class="vis term" data-vis="0,1">
+          <div class="term-head">
+            <span class="sym" data-sym>BTC/USDT</span>
+            <span class="tf" data-tf>1J · Binance</span>
+            <span class="tag live" data-tag>Live</span>
+            <span class="px" data-px></span>
+          </div>
+          <canvas class="term-chart" data-chart></canvas>
+        </div>
+
+        {/* 03: progres 8 modul asli */}
+        <div class="vis weeks" data-vis="2">
+          <div class="weeks-head">
+            <span>Roadmap belajar Tradix</span>
+            <b data-weeks-count>Minggu 1 dari 8</b>
+          </div>
+          <div class="weeks-bar"><i data-weeks-bar></i></div>
+          <ol>
+            {
+              roadmap.map((w) => (
+                <li data-week>
+                  <span class="dot" />
+                  <span class="num mono">{String(w.week).padStart(2, '0')}</span>
+                  <span class="t">{w.title}</span>
+                  <span class="st" />
+                </li>
+              ))
+            }
+          </ol>
+        </div>
+
+        {/* 04: poster event asli Tradix terbuka seperti kipas */}
+        <div class="vis fan" data-vis="3">
           {
             posters.map((src, i) => (
               <img src={src} alt="" width="900" height="1125" loading="lazy" style={`--i:${i};--n:${posters.length}`} />
@@ -101,7 +108,7 @@ const scenes = [
   .story {
     position: relative;
     background:
-      radial-gradient(60% 50% at 80% 50%, rgb(47 123 255 / 0.12), transparent 70%),
+      radial-gradient(60% 50% at 80% 50%, rgb(47 123 255 / 0.1), transparent 70%),
       var(--bg);
     border-top: 1px solid var(--line);
   }
@@ -111,9 +118,12 @@ const scenes = [
   }
   .story-grid {
     display: grid;
-    grid-template-columns: 1.15fr 1fr;
+    grid-template-columns: 1.05fr 1fr;
     gap: clamp(32px, 5vw, 72px);
     align-items: center;
+  }
+  .story-grid > * {
+    min-width: 0;
   }
   .story-text {
     display: grid;
@@ -143,9 +153,7 @@ const scenes = [
     background-clip: text;
     color: transparent;
   }
-  .story-visual {
-    display: none;
-  }
+  .story-visual,
   .story-progress {
     display: none;
   }
@@ -210,108 +218,212 @@ const scenes = [
     transform: none;
     filter: none;
   }
-  /* adegan yang ditinggalkan: kata terbang ke atas */
   .story.pinned .scene.past .w {
     transform: translateY(-0.6em);
     transition-delay: calc(var(--wi) * 20ms);
   }
 
   .story.pinned .story-visual {
-    display: grid;
+    display: block;
     position: relative;
-    aspect-ratio: 4 / 3;
+    aspect-ratio: 5 / 4;
   }
   .vis {
     position: absolute;
-    max-width: 100%;
     inset: 0;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
     opacity: 0;
-    transform: scale(0.94);
+    transform: translateY(12px) scale(0.98);
     transition:
-      opacity 0.5s ease,
-      transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+      opacity 0.45s ease,
+      transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+    pointer-events: none;
   }
   .vis.on {
     opacity: 1;
     transform: none;
   }
-  .big {
-    font: 800 120px/1 var(--font-display);
-    fill: rgb(91 155 255 / 0.1);
-    letter-spacing: -0.04em;
+
+  /* ---------- panel chart ---------- */
+  .term {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    background: #0b111d;
+    border: 1px solid var(--line-2);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.9);
   }
-  .draw {
-    fill: none;
-    stroke-width: 4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-dasharray: 1;
-    /* --lp = progres lokal adegan (0..1) dari skrip */
-    stroke-dashoffset: calc(1 - min(1, max(0, (var(--lp, 0) - var(--delay, 0)) * 2.2)));
-    filter: drop-shadow(0 0 10px currentColor);
+  .term-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    font: 500 0.8rem/1 var(--font-mono);
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
   }
-  .draw.up {
-    stroke: var(--up);
-    color: var(--up);
-  }
-  .draw.down {
-    stroke: var(--down);
-    color: var(--down);
-  }
-  .draw.accent {
-    stroke: var(--accent-2);
-    color: var(--accent-2);
+  .sym {
+    color: var(--ink);
+    font-weight: 600;
+    font-family: var(--font-body);
+    font-size: 0.92rem;
   }
   .tag {
-    opacity: 0;
-    transition: opacity 0.4s ease;
+    padding: 3px 7px;
+    border-radius: 5px;
+    font-size: 0.68rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
   }
-  .tag circle {
-    fill: var(--bg);
-    stroke-width: 3;
+  .tag.live {
+    color: var(--up);
+    background: rgb(31 199 126 / 0.12);
   }
-  .tag text {
-    font: 600 14px var(--font-body);
-    fill: var(--ink);
+  .tag.live::before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    vertical-align: 1px;
   }
-  .t1 circle {
-    stroke: var(--up);
+  .tag.demo {
+    color: var(--warn);
+    background: rgb(245 181 68 / 0.12);
   }
-  .t2 circle {
-    stroke: var(--down);
+  .px {
+    margin-left: auto;
+    color: var(--ink);
   }
-  .v1.s-mid .t1,
-  .v1.s-end .t1,
-  .v1.s-end .t2 {
-    opacity: 1;
+  .px.up {
+    color: var(--up);
   }
-  .track {
-    stroke: var(--line-2);
-    stroke-width: 4;
-    stroke-linecap: round;
+  .px.down {
+    color: var(--down);
   }
-  .dot circle {
-    fill: var(--bg);
-    stroke: var(--line-2);
-    stroke-width: 3;
+  .term-chart {
+    width: 100%;
+    height: 100%;
+    display: block;
+    min-height: 0;
+  }
+
+  /* ---------- kartu progres modul ---------- */
+  .weeks {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: 12px;
+    padding: clamp(14px, 2vw, 22px);
+    background: #0b111d;
+    border: 1px solid var(--line-2);
+    border-radius: 16px;
+    box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.9);
+    overflow: hidden;
+  }
+  .weeks-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 0.86rem;
+    color: var(--muted);
+  }
+  .weeks-head b {
+    color: var(--ink);
+    font: 600 0.86rem/1.2 var(--font-mono);
+  }
+  .weeks-bar {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+  .weeks-bar i {
+    display: block;
+    height: 100%;
+    width: calc(var(--wp, 0) * 100%);
+    background: linear-gradient(90deg, var(--accent), var(--up));
+    transition: width 0.4s ease;
+  }
+  .weeks ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-auto-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .weeks li {
+    display: grid;
+    grid-template-columns: 18px 26px 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 0 4px;
+    min-height: 0;
+    border-bottom: 1px solid var(--line);
+    font-size: clamp(0.86rem, 1.15vw, 0.98rem);
+    color: var(--muted);
+    transition: color 0.3s;
+  }
+  .weeks li:last-child {
+    border-bottom: 0;
+  }
+  .weeks .dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid var(--line-2);
+    display: grid;
+    place-items: center;
     transition:
-      fill 0.3s,
-      stroke 0.3s;
+      background-color 0.3s,
+      border-color 0.3s;
   }
-  .dot text {
-    font: 600 13px var(--font-mono);
-    fill: var(--muted);
+  .weeks .num {
+    font-size: 0.78rem;
   }
-  .dot.lit circle {
-    fill: var(--accent);
-    stroke: var(--accent-2);
+  .weeks .t {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .dot.lit text {
-    fill: var(--ink);
+  .weeks .st {
+    font: 500 0.7rem/1 var(--font-mono);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
   }
+  .weeks li.done {
+    color: var(--ink-2);
+  }
+  .weeks li.done .dot {
+    background: var(--up);
+    border-color: var(--up);
+  }
+  .weeks li.done .dot::after {
+    content: '';
+    width: 6px;
+    height: 3px;
+    border: solid #04150d;
+    border-width: 0 0 2px 2px;
+    transform: translateY(-1px) rotate(-45deg);
+  }
+  .weeks li.now {
+    color: var(--ink);
+    background: rgb(47 123 255 / 0.08);
+    border-radius: 8px;
+  }
+  .weeks li.now .dot {
+    border-color: var(--accent-2);
+    box-shadow: 0 0 0 4px rgb(91 155 255 / 0.18);
+  }
+  .weeks li.now .st {
+    color: var(--accent-2);
+  }
+
+  /* ---------- poster ---------- */
   .fan {
     display: grid;
     place-items: center;
@@ -333,13 +445,14 @@ const scenes = [
       opacity 0.5s ease;
     transition-delay: calc(var(--i) * 90ms);
   }
-  .v3.on img {
+  .fan.on img {
     opacity: 1;
     transform: rotate(calc((var(--i) - (var(--n) - 1) / 2) * 13deg)) translateY(0) scale(1);
   }
+
   .story.pinned .story-progress {
     position: absolute;
-    right: max(16px, env(safe-area-inset-right, 0px));
+    right: max(12px, env(safe-area-inset-right, 0px));
     top: 50%;
     transform: translateY(-50%);
     display: grid;
@@ -356,115 +469,33 @@ const scenes = [
     background: var(--accent-2);
   }
 
-  /* ---------- mode 3D (three.js aktif) ---------- */
-  .story-canvas,
-  .story-labels {
-    display: none;
-  }
-  .story.gl .story-canvas,
-  .story.gl .story-labels {
-    display: block;
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-  }
-  .story.gl .story-canvas {
-    opacity: 0;
-    animation: gl-in 0.8s 0.1s ease forwards;
-  }
-  @keyframes gl-in {
-    to {
-      opacity: 1;
-    }
-  }
-  .story.gl .story-grid {
-    position: relative;
-    z-index: 1;
-  }
-  .story.gl .story-visual {
-    visibility: hidden;
-  }
-  .story-labels :global(.gl-label) {
-    position: absolute;
-    left: 0;
-    top: 0;
-    opacity: 0;
-    white-space: nowrap;
-    font: 600 0.92rem/1 var(--font-body);
-    padding: 7px 11px;
-    border-radius: 999px;
-    background: rgb(7 11 20 / 0.78);
-    border: 1px solid var(--line-2);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
-    transition: opacity 0.35s ease;
-    will-change: transform;
-  }
-  .story-labels :global(.lab-up) {
-    color: var(--up);
-    border-color: rgb(31 199 126 / 0.45);
-  }
-  .story-labels :global(.lab-down) {
-    color: var(--down);
-    border-color: rgb(242 85 95 / 0.45);
-  }
-  .story-labels :global(.lab-clock) {
-    font: 500 0.74rem/1 var(--font-mono);
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--accent-2);
-  }
-  .story-labels :global(.lab-week) {
-    font: 500 0.74rem/1 var(--font-mono);
-    padding: 5px 8px;
-    color: var(--muted);
-  }
-  .story-labels :global(.lab-week.lit) {
-    color: var(--ink);
-    border-color: var(--accent-2);
-  }
-
-  @media (max-width: 900px) {
-    /* HP: visual 3D mengisi bagian atas, teks di bagian bawah layar */
-    .story.pinned.gl .story-pin {
-      align-items: end;
-      padding-bottom: max(7svh, 40px);
-    }
-    .story.gl .story-visual {
-      display: none;
-    }
-    .story.gl .story-pin::after {
-      content: '';
-      position: absolute;
-      inset: auto 0 0 0;
-      height: 55%;
-      background: linear-gradient(180deg, transparent, rgb(7 11 20 / 0.85) 45%);
-      pointer-events: none;
-    }
-    .story.gl .story-grid {
-      z-index: 2;
-    }
-  }
-
   @media (max-width: 900px) {
     .story-grid {
       grid-template-columns: 1fr;
     }
+    .story.pinned .story-pin {
+      align-items: start;
+      padding-top: calc(var(--header-h) + 16px);
+    }
     .story.pinned .story-grid {
-      gap: 20px;
+      gap: 24px;
     }
     .story.pinned .story-visual {
       order: -1;
-      width: min(100%, 360px);
-      margin-inline: auto;
+      aspect-ratio: auto;
+      height: clamp(220px, calc(100svh - var(--header-h) - 20rem), 460px);
+      margin-right: 14px;
     }
     .story.pinned .story-text {
-      min-height: 17rem;
+      min-height: 16rem;
     }
     .line {
       font-size: clamp(1.9rem, 8.4vw, 2.6rem);
+    }
+    .story.pinned .story-progress {
+      top: auto;
+      bottom: 24px;
+      transform: none;
     }
   }
 </style>
@@ -472,53 +503,387 @@ const scenes = [
 <script>
   import { scroll } from 'motion';
 
+  type K = { t: number; o: number; h: number; l: number; c: number; v: number };
+
   const story = document.querySelector<HTMLElement>('[data-story]');
   if (story && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     story.classList.add('pinned');
     const scenes = [...story.querySelectorAll<HTMLElement>('[data-scene]')];
-    const visuals = [...story.querySelectorAll<SVGElement>('[data-vis]')];
+    const visuals = [...story.querySelectorAll<HTMLElement>('[data-vis]')];
     const dots = [...story.querySelectorAll<HTMLElement>('[data-dot]')];
-    const roadDots = [...story.querySelectorAll<SVGGElement>('.v2 .dot')];
+    const weeks = [...story.querySelectorAll<HTMLElement>('[data-week]')];
+    const weeksCount = story.querySelector<HTMLElement>('[data-weeks-count]')!;
+    const weeksBar = story.querySelector<HTMLElement>('[data-weeks-bar]')!.parentElement!;
+    const canvas = story.querySelector<HTMLCanvasElement>('[data-chart]')!;
+    const symEl = story.querySelector<HTMLElement>('[data-sym]')!;
+    const tfEl = story.querySelector<HTMLElement>('[data-tf]')!;
+    const tagEl = story.querySelector<HTMLElement>('[data-tag]')!;
+    const pxEl = story.querySelector<HTMLElement>('[data-px]')!;
     const n = scenes.length;
     let current = -1;
-    const glState = { idx: 0, local: 0 };
-    // three.js dimuat hanya saat bagian ini hampir terlihat
-    const posters = JSON.parse(story.dataset.posters ?? '[]') as string[];
-    const io = new IntersectionObserver(
+    let local = 0;
+    let dirty = true;
+
+    // ---------- data chart ----------
+    const rand = (i: number) => {
+      const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    const fromCloses = (closes: number[], start: number, t0: number, step: number): K[] => {
+      let prev = start;
+      return closes.map((c, i) => {
+        const o = prev;
+        prev = c;
+        const span = Math.abs(c - o) + start * 0.004;
+        return {
+          t: t0 + i * step,
+          o,
+          c,
+          h: Math.max(o, c) + span * (0.2 + rand(i + 9) * 0.6),
+          l: Math.min(o, c) - span * (0.2 + rand(i + 99) * 0.6),
+          v: 0.4 + rand(i + 3) * 0.6 + Math.abs(c - o) / (start * 0.01),
+        };
+      });
+    };
+    // cadangan bila Binance tidak bisa diakses (ditandai "Ilustrasi")
+    const fallbackBtc = () => {
+      const out: number[] = [];
+      let p = 100;
+      for (let i = 0; i < 48; i++) out.push((p += (rand(i + 7) - 0.45) * 0.9));
+      return fromCloses(out, 100, Date.now() - 48 * 3600e3, 3600e3);
+    };
+    // ilustrasi FOMO lalu panik
+    const PEAK = 27;
+    const fomo = (() => {
+      const out: number[] = [];
+      for (let i = 0; i < 44; i++) {
+        let v: number;
+        if (i < 14) v = 1 + i * 0.006 + (rand(i + 300) - 0.5) * 0.02;
+        else if (i < PEAK) v = 1.08 + Math.pow((i - 14) / (PEAK - 14), 2.2) * 1.55;
+        else if (i === PEAK) v = 2.6;
+        else if (i < 37) v = 2.6 - ((i - PEAK) / 9) * 1.6 - rand(i) * 0.06;
+        else v = 0.98 + (rand(i + 500) - 0.5) * 0.05;
+        out.push(v);
+      }
+      const ks = fromCloses(out, 1, 0, 3600e3);
+      ks[PEAK].h += 0.28; // ekor atas panjang di pucuk
+      return ks;
+    })();
+    let low = PEAK + 1;
+    for (let i = PEAK + 1; i < fomo.length; i++) if (fomo[i].l < fomo[low].l) low = i;
+
+    let btc: K[] = fallbackBtc();
+    let btcLive = false;
+    const fmtUsd = (v: number) =>
+      v < 10
+        ? v.toLocaleString('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
+        : v.toLocaleString('id-ID', { maximumFractionDigits: 0 });
+
+    async function loadBtc(limit = 48) {
+      const r = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=${limit}`, {
+        cache: 'no-store',
+      });
+      if (!r.ok) throw new Error(String(r.status));
+      const rows = (await r.json()) as [number, string, string, string, string, string][];
+      return rows.map((x) => ({ t: x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[5] }));
+    }
+    const refreshLive = async () => {
+      try {
+        const fresh = await loadBtc(btcLive ? 2 : 48);
+        if (!btcLive) btc = fresh;
+        else
+          for (const k of fresh) {
+            const i = btc.findIndex((b) => b.t === k.t);
+            if (i >= 0) btc[i] = k;
+            else {
+              btc.push(k);
+              btc.shift();
+            }
+          }
+        btcLive = true;
+        dirty = true;
+      } catch {
+        /* tetap pakai data cadangan */
+      }
+    };
+
+    // ---------- gambar chart ----------
+    const ctx = canvas.getContext('2d')!;
+    let cw = 0;
+    let ch = 0;
+    let dpr = 1;
+    const resize = () => {
+      const r = canvas.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cw = Math.max(1, r.width);
+      ch = Math.max(1, r.height);
+      canvas.width = Math.round(cw * dpr);
+      canvas.height = Math.round(ch * dpr);
+      dirty = true;
+    };
+    new ResizeObserver(resize).observe(canvas);
+
+    const css = getComputedStyle(document.documentElement);
+    const UP = css.getPropertyValue('--up').trim() || '#1fc77e';
+    const DOWN = css.getPropertyValue('--down').trim() || '#f2555f';
+    const MUTED = '#6f7c96';
+    const GRID = 'rgba(120,140,180,0.09)';
+
+    function label(x: number, y: number, text: string, color: string, below: boolean) {
+      ctx.font = `600 ${12}px "Instrument Sans", system-ui, sans-serif`;
+      const w = ctx.measureText(text).width + 16;
+      const h = 22;
+      const bx = Math.max(4, Math.min(x - w / 2, plotR - w - 4));
+      const by = below ? y + 12 : y - 12 - h;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, y + (below ? 3 : -3));
+      ctx.lineTo(x, below ? by : by + h);
+      ctx.stroke();
+      ctx.fillStyle = '#0b111d';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, w, h, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText(text, bx + 8, by + h / 2 + 0.5);
+    }
+
+    let plotR = 0;
+    function draw(data: K[], reveal: number, mode: 'btc' | 'fomo') {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cw, ch);
+      const axisW = cw < 420 ? 52 : 62;
+      const axisH = 22;
+      const top = 14;
+      plotR = cw - axisW;
+      const plotB = ch - axisH;
+      const volH = (plotB - top) * 0.16;
+      const priceB = plotB - volH - 6;
+      const lo = Math.min(...data.map((k) => k.l));
+      const hi = Math.max(...data.map((k) => k.h));
+      const pad = (hi - lo) * 0.1;
+      const pMin = lo - pad;
+      const pMax = hi + pad * (mode === 'fomo' ? 1.6 : 1);
+      const y = (p: number) => top + (1 - (p - pMin) / (pMax - pMin)) * (priceB - top);
+      const step = plotR / data.length;
+      const x = (i: number) => (i + 0.5) * step;
+      const vMax = Math.max(...data.map((k) => k.v));
+
+      // watermark
+      ctx.fillStyle = 'rgba(120,140,180,0.06)';
+      ctx.font = `700 ${Math.round(Math.min(cw, ch) * 0.13)}px "Bricolage Grotesque", system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(mode === 'btc' ? 'BTCUSDT' : 'ILUSTRASI', plotR / 2, (top + priceB) / 2);
+
+      // grid + sumbu harga
+      ctx.font = `500 ${cw < 420 ? 10 : 11}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      const lines = 5;
+      for (let g = 0; g <= lines; g++) {
+        const p = pMin + ((pMax - pMin) * g) / lines;
+        const yy = Math.round(y(p)) + 0.5;
+        if (yy < top || yy > priceB) continue;
+        ctx.strokeStyle = GRID;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, yy);
+        ctx.lineTo(plotR, yy);
+        ctx.stroke();
+        ctx.fillStyle = MUTED;
+        ctx.fillText(fmtUsd(p), plotR + 8, yy);
+      }
+      // grid waktu
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      const every = data.length > 40 ? 12 : 10;
+      for (let i = every / 2; i < data.length; i += every) {
+        const xx = Math.round(x(i)) + 0.5;
+        ctx.strokeStyle = GRID;
+        ctx.beginPath();
+        ctx.moveTo(xx, top);
+        ctx.lineTo(xx, plotB);
+        ctx.stroke();
+        let txt: string;
+        if (mode === 'btc') {
+          const d = new Date(data[i].t);
+          txt =
+            d.getHours() === 0
+              ? d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
+              : `${String(d.getHours()).padStart(2, '0')}.00`;
+        } else txt = `J+${i}`;
+        ctx.fillStyle = MUTED;
+        ctx.fillText(txt, xx, ch - 7);
+      }
+      ctx.strokeStyle = 'rgba(120,140,180,0.18)';
+      ctx.beginPath();
+      ctx.moveTo(plotR + 0.5, top);
+      ctx.lineTo(plotR + 0.5, plotB);
+      ctx.moveTo(0, plotB + 0.5);
+      ctx.lineTo(cw, plotB + 0.5);
+      ctx.stroke();
+
+      // candle + volume tercetak sesuai scroll
+      const shown = reveal * data.length;
+      const bw = Math.max(2, step * 0.64);
+      let last = -1;
+      for (let i = 0; i < data.length; i++) {
+        const a = Math.max(0, Math.min(1, shown - i));
+        if (a <= 0) break;
+        const k = data[i];
+        const c = k.o + (k.c - k.o) * a;
+        const col = c >= k.o ? UP : DOWN;
+        const xx = x(i);
+        ctx.strokeStyle = col;
+        ctx.fillStyle = col;
+        ctx.lineWidth = 1;
+        const hh = Math.max(k.o, c) + (k.h - Math.max(k.o, k.c)) * a;
+        const ll = Math.min(k.o, c) - (Math.min(k.o, k.c) - k.l) * a;
+        ctx.beginPath();
+        ctx.moveTo(Math.round(xx) + 0.5, y(hh));
+        ctx.lineTo(Math.round(xx) + 0.5, y(ll));
+        ctx.stroke();
+        const y1 = y(Math.max(k.o, c));
+        const y2 = y(Math.min(k.o, c));
+        ctx.fillRect(xx - bw / 2, y1, bw, Math.max(1, y2 - y1));
+        ctx.globalAlpha = 0.28;
+        const vh = (k.v / vMax) * volH * a;
+        ctx.fillRect(xx - bw / 2, plotB - vh, bw, vh);
+        ctx.globalAlpha = 1;
+        last = i;
+      }
+
+      // garis harga terakhir
+      if (last >= 0) {
+        const k = data[last];
+        const p = k.c;
+        const col = k.c >= k.o ? UP : DOWN;
+        const yy = Math.round(y(p)) + 0.5;
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(0, yy);
+        ctx.lineTo(plotR, yy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = col;
+        ctx.fillRect(plotR + 1, yy - 9, axisW - 1, 18);
+        ctx.fillStyle = '#04150d';
+        ctx.font = `600 ${cw < 420 ? 10 : 11}px "JetBrains Mono", monospace`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(fmtUsd(p), plotR + 6, yy);
+      }
+
+      // penanda ilustrasi
+      if (mode === 'fomo') {
+        if (shown > PEAK + 1) label(x(PEAK), y(data[PEAK].h), 'Beli karena FOMO', UP, false);
+        if (shown > low + 1) label(x(low), y(data[low].l), 'Jual karena panik', DOWN, true);
+      }
+      return last >= 0 ? data[last] : null;
+    }
+
+    // ---------- loop ----------
+    let shownLocal = 0;
+    let raf = 0;
+    let inView = false;
+    const tick = () => {
+      raf = 0;
+      if (current > 1) return;
+      const goal = Math.min(1, 0.18 + local * 1.4);
+      shownLocal += (goal - shownLocal) * 0.18;
+      const settled = Math.abs(goal - shownLocal) < 0.002;
+      if (settled) shownLocal = goal;
+      if (dirty || !settled) {
+        dirty = false;
+        const mode = current === 1 ? 'fomo' : 'btc';
+        const k = draw(mode === 'btc' ? btc : fomo, shownLocal, mode);
+        if (mode === 'btc' && k) {
+          pxEl.textContent = btcLive ? `$${fmtUsd(k.c)}` : '';
+          pxEl.className = 'px ' + (k.c >= k.o ? 'up' : 'down');
+        } else pxEl.textContent = '';
+      }
+      if (!settled && inView) raf = requestAnimationFrame(tick);
+    };
+    const kick = () => {
+      if (!raf && inView) raf = requestAnimationFrame(tick);
+    };
+    const setHead = () => {
+      if (current === 1) {
+        symEl.textContent = 'Pola FOMO → panik';
+        tfEl.textContent = '1J';
+        tagEl.textContent = 'Ilustrasi';
+        tagEl.className = 'tag demo';
+      } else {
+        symEl.textContent = 'BTC/USDT';
+        tfEl.textContent = '1J · Binance';
+        tagEl.textContent = btcLive ? 'Live' : 'Ilustrasi';
+        tagEl.className = btcLive ? 'tag live' : 'tag demo';
+      }
+    };
+
+    // data live hanya diambil saat bagian ini dekat layar, lalu diperbarui tiap 30 detik
+    let timer = 0;
+    new IntersectionObserver(
       (es) => {
-        if (!es[0].isIntersecting) return;
-        io.disconnect();
-        import('../scripts/story-gl')
-          .then((m) => m.initStoryGL(story, glState, posters))
-          .catch(() => {
-            /* tetap pakai visual SVG */
+        inView = es[0].isIntersecting;
+        if (inView) {
+          refreshLive().then(() => {
+            setHead();
+            kick();
           });
+          if (!timer)
+            timer = window.setInterval(() => {
+              if (!document.hidden && current === 0) refreshLive().then(kick);
+            }, 30000);
+          kick();
+        } else if (timer) {
+          clearInterval(timer);
+          timer = 0;
+        }
       },
-      { rootMargin: '800px 0px' },
-    );
-    io.observe(story);
+      { rootMargin: '400px 0px' },
+    ).observe(story);
 
     scroll(
       (p: number) => {
         const f = Math.min(n - 0.0001, p * n);
         const idx = Math.floor(f);
-        const local = f - idx;
+        local = f - idx;
         if (idx !== current) {
+          const prev = current;
           current = idx;
           scenes.forEach((s, i) => {
             s.classList.toggle('on', i === idx);
             s.classList.toggle('past', i < idx);
           });
-          visuals.forEach((v, i) => v.classList.toggle('on', i === idx));
+          visuals.forEach((v) => v.classList.toggle('on', (v.dataset.vis ?? '').split(',').includes(String(idx))));
           dots.forEach((d, i) => d.classList.toggle('on', i <= idx));
+          if (idx <= 1 && prev !== idx) {
+            shownLocal = 0;
+            dirty = true;
+            setHead();
+          }
         }
-        glState.idx = idx;
-        glState.local = local;
-        const v = visuals[idx];
-        v.style.setProperty('--lp', local.toFixed(3));
-        v.classList.toggle('s-mid', local > 0.35);
-        v.classList.toggle('s-end', local > 0.7);
-        if (idx === 2) roadDots.forEach((d, i) => d.classList.toggle('lit', local * 1.3 > i / 8));
+        if (idx <= 1) kick();
+        if (idx === 2) {
+          const reached = Math.min(7, Math.floor(local * 1.25 * 8));
+          weeks.forEach((w, i) => {
+            w.classList.toggle('done', i < reached);
+            w.classList.toggle('now', i === reached);
+            const st = w.querySelector('.st')!;
+            st.textContent = i < reached ? 'Selesai' : i === reached ? 'Minggu ini' : '';
+          });
+          weeksCount.textContent = `Minggu ${reached + 1} dari 8`;
+          weeksBar.style.setProperty('--wp', ((reached + 0.5) / 8).toFixed(3));
+        }
       },
       { target: story, offset: ['start start', 'end end'] },
     );
