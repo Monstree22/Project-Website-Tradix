@@ -6,12 +6,17 @@ import EventCard from '../components/EventCard.astro';
 import CtaBand from '../components/CtaBand.astro';
 import { upcomingEvents, pastEvents } from '../data/events';
 import { site } from '../data/site';
+import JsonLd from '../components/JsonLd.astro';
+import { eventSchema } from '../lib/schema';
+
+const eventLd = [...upcomingEvents, ...pastEvents].map((e) => eventSchema(Astro.site, e)).filter((x) => x !== null);
 ---
 
 <Base
   title="Event"
   description="Webinar, seminar, talkshow dan meetup Tradix Community bersama partner seperti BingX, TRIV dan Indonesia Blockchain Week."
 >
+  <JsonLd data={eventLd} />
   <PageHero
     eyebrow="Event"
     title="Webinar online dan meetup offline bersama trader lain"

@@ -6,6 +6,8 @@ import CtaBand from '../../components/CtaBand.astro';
 import { founder } from '../../data/team';
 import { events, formatDate } from '../../data/events';
 import { site } from '../../data/site';
+import JsonLd from '../../components/JsonLd.astro';
+import { breadcrumbs, person } from '../../lib/schema';
 
 const sessions = events.filter((e) => e.speakers.some((s) => s.name === founder.name));
 ---
@@ -14,6 +16,15 @@ const sessions = events.filter((e) => e.speakers.some((s) => s.name === founder.
   title={`Founder: ${founder.name}`}
   description={`${founder.name}, ${founder.role}. Fokus mengajar technical analysis dan market structure di webinar dan meetup Tradix.`}
 >
+  <JsonLd
+    data={[
+      breadcrumbs(Astro.site, [
+        { label: 'Tentang', href: '/tentang/' },
+        { label: 'Founder', href: '/tentang/founder/' },
+      ]),
+      { '@context': 'https://schema.org', '@type': 'ProfilePage', mainEntity: person(Astro.site) },
+    ]}
+  />
   <section class="founder-hero">
     <div class="wrap fh-grid">
       <div class="fh-copy" data-enter>

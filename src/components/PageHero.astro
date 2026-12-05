@@ -1,4 +1,6 @@
 ---
+import JsonLd from './JsonLd.astro';
+import { breadcrumbs } from '../lib/schema';
 interface Props {
   eyebrow: string;
   title: string;
@@ -8,6 +10,7 @@ interface Props {
 const { eyebrow, title, lead, crumbs = [] } = Astro.props;
 ---
 
+{crumbs.length > 0 && <JsonLd data={breadcrumbs(Astro.site, crumbs)} />}
 <section class="page-hero">
   <div class="wrap" data-enter>
     {

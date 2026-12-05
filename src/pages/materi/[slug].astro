@@ -10,6 +10,8 @@ import Icon from '../../components/Icon.astro';
 import CtaBand from '../../components/CtaBand.astro';
 import LeftPage from '../../components/BookLeftPage.astro';
 import { getModules, type Modul } from '../../lib/modul';
+import JsonLd from '../../components/JsonLd.astro';
+import { article, breadcrumbs } from '../../lib/schema';
 
 export async function getStaticPaths() {
   const mods = await getModules();
@@ -41,6 +43,20 @@ const wk = String(mod.week).padStart(2, '0');
     })();
   </script>
 
+  <JsonLd
+    data={[
+      breadcrumbs(Astro.site, [
+        { label: 'Materi', href: '/materi/' },
+        { label: `Minggu ${mod.week}`, href: `/materi/${mod.slug}/` },
+      ]),
+      article(Astro.site, {
+        title: `Minggu ${mod.week}: ${mod.title}`,
+        description: `Modul belajar Tradix minggu ${mod.week}: ${mod.subtitle}.`,
+        path: `/materi/${mod.slug}/`,
+        section: 'Materi trading',
+      }),
+    ]}
+  />
   <section class="mod-hero">
     <div class="wrap" data-enter>
       <nav class="crumbs" aria-label="Breadcrumb">
