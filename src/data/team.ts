@@ -29,7 +29,7 @@ export const team: Person[] = [
   {
     slug: 'zean',
     name: 'Zean',
-    role: 'Crypto Desk · Market Outlook',
+    role: 'Elite Eksekutif',
     group: 'eksekutif',
     photo: '/images/team/zean-eksekutif.webp',
     instagram: 'zeeeeerrr_rr',
@@ -40,7 +40,7 @@ export const team: Person[] = [
   {
     slug: 'koh',
     name: 'Koh',
-    role: 'Forex Desk',
+    role: 'Eksekutif',
     group: 'eksekutif',
     photo: '/images/team/koh-eksekutif.webp',
     instagram: '888qzr',
