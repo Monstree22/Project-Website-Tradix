@@ -209,13 +209,56 @@ const towerFragHead = /* glsl */ `
   float fGlass = 0.0;
   vec3 fEmis = vec3(0.0);
   vec3 fAlb = vec3(0.2);
+
+  // ruangan palsu di balik jendela (interior mapping): sinar pandang dipotongkan ke kotak ruangan
+  // sehingga dinding, lantai, plafon dan perabot terlihat punya kedalaman dan bergeser mengikuti kamera
+  vec3 room(vec2 f, vec2 id, float cw, float ch, vec3 d, vec3 lamp, float lit) {
+    d = sign(d) * max(abs(d), vec3(1e-4));
+    float D = 0.55 + 0.5 * th21(id + 5.1); // kedalaman ruangan
+    vec3 p = vec3((f.x - 0.5) * cw, (f.y - 0.5) * ch, 0.0);
+    float tx = ((d.x > 0.0 ? 0.5 : -0.5) * cw - p.x) / d.x;
+    float ty = ((d.y > 0.0 ? 0.5 : -0.5) * ch - p.y) / d.y;
+    float tz = (-D - p.z) / d.z;
+    float t = min(min(tx, ty), tz);
+    vec3 h = p + d * t;
+    float r1 = th21(id + 1.7);
+    float r2 = th21(id + 9.3);
+    vec3 wall = r1 < 0.35 ? vec3(0.78, 0.72, 0.62) : (r1 < 0.7 ? vec3(0.86, 0.86, 0.84) : vec3(0.62, 0.68, 0.74));
+    vec3 floorC = r2 < 0.5 ? vec3(0.36, 0.25, 0.16) : vec3(0.28, 0.28, 0.3);
+    float yN = h.y / ch + 0.5; // 0 = lantai, 1 = plafon
+    float depth = -h.z / D; // 0 = jendela, 1 = dinding belakang
+    vec3 c;
+    if (t == tz) {
+      c = wall;
+      // perabot di dinding belakang: sofa / lemari / meja kerja
+      float fx = h.x / cw + 0.5;
+      float kind = th21(id + 3.3);
+      if (kind < 0.4 && yN < 0.34 && abs(fx - 0.45) < 0.28) c = vec3(0.12, 0.11, 0.12);
+      else if (kind < 0.65 && yN < 0.8 && abs(fx - 0.25) < 0.14) c = vec3(0.2, 0.14, 0.09) * (0.7 + 0.3 * step(0.5, fract(yN * 5.0)));
+      else if (kind < 0.85 && yN > 0.45 && yN < 0.7 && abs(fx - 0.6) < 0.12) c = vec3(0.3, 0.42, 0.55); // lukisan / layar
+    } else if (t == ty) {
+      c = d.y < 0.0 ? floorC : wall * 1.05;
+    } else {
+      c = wall * 0.82;
+    }
+    // lampu plafon di tengah ruangan, makin redup ke belakang
+    vec2 lp = vec2(h.x / cw, -h.z / D - 0.45);
+    float spot = exp(-dot(lp, lp) * 3.0);
+    float light = (0.35 + 0.9 * spot) * (1.0 - 0.45 * depth) * mix(0.75, 1.2, yN);
+    vec3 litC = c * lamp * light;
+    // ruangan gelap: hanya sedikit cahaya kota, kadang cahaya biru TV
+    float tv = step(0.86, th21(id + 6.6));
+    vec3 darkC = c * (vec3(0.012, 0.014, 0.02) + vec3(0.05, 0.09, 0.16) * tv * (1.0 - depth * 0.5));
+    return mix(darkC, litC, lit);
+  }
+
   // 0 = kaca, 1 = beton jendela berlubang, 2 = kantor jendela memanjang, 3 = unit atap / antena / tiang
   void facade() {
     vec3 hs = vSz * 0.5;
     bool side = abs(vObjN.y) < 0.5;
-    float tone = 0.06 + 0.08 * vSeed;
-    vec3 concrete = vec3(tone, tone * 0.97, tone * 0.92);
-    float ao = mix(0.3, 1.0, smoothstep(0.0, 6.0, vWp.y));
+    float tone = 0.11 + 0.11 * vSeed;
+    vec3 concrete = vec3(tone, tone * 0.97, tone * 0.93);
+    float ao = mix(0.35, 1.0, smoothstep(0.0, 4.0, vWp.y));
     if (vKind > 2.5 || !side) {
       fAlb = concrete * (side ? 0.6 : 0.45) * ao;
       return;
@@ -231,33 +274,52 @@ const towerFragHead = /* glsl */ `
     vec2 id = floor(g);
     vec2 f = fract(g);
     vec2 fw = fwidth(g) * 1.2 + 0.001;
-    float m;
-    if (vKind < 0.5) {
-      m = smoothstep(0.05, 0.05 + fw.x, f.x) * smoothstep(0.95, 0.95 - fw.x, f.x) * smoothstep(0.1, 0.1 + fw.y, f.y) * smoothstep(0.97, 0.97 - fw.y, f.y);
-    } else if (vKind < 1.5) {
-      m = smoothstep(0.24, 0.24 + fw.x, f.x) * smoothstep(0.76, 0.76 - fw.x, f.x) * smoothstep(0.28, 0.28 + fw.y, f.y) * smoothstep(0.84, 0.84 - fw.y, f.y);
-    } else {
-      m = smoothstep(0.03, 0.03 + fw.x, f.x) * smoothstep(0.97, 0.97 - fw.x, f.x) * smoothstep(0.34, 0.34 + fw.y, f.y) * smoothstep(0.88, 0.88 - fw.y, f.y);
-    }
+    vec4 win; // kiri, kanan, bawah, atas bukaan jendela di dalam sel
+    if (vKind < 0.5) win = vec4(0.04, 0.96, 0.16, 0.97);
+    else if (vKind < 1.5) win = vec4(0.22, 0.78, 0.26, 0.86);
+    else win = vec4(0.03, 0.97, 0.34, 0.9);
+    float m = smoothstep(win.x, win.x + fw.x, f.x) * smoothstep(win.y, win.y - fw.x, f.x) * smoothstep(win.z, win.z + fw.y, f.y) * smoothstep(win.w, win.w - fw.y, f.y);
     m *= smoothstep(0.0, 0.1, min(u, faceW - u));
     float px = max(fwidth(g.x), fwidth(g.y));
     float near = 1.0 - smoothstep(0.45, 1.0, px);
     float glassAvg = vKind < 0.5 ? 0.82 : (vKind < 1.5 ? 0.27 : 0.52);
     float gm = mix(glassAvg, m, near);
     fGlass = gm;
-    vec3 frame = vKind < 0.5 ? vec3(0.045, 0.05, 0.058) : concrete;
-    fAlb = mix(frame, vec3(0.01, 0.013, 0.018), gm) * ao;
+
+    // dinding: pelat lantai, kolom, noda cuaca
+    float slab = 1.0 - smoothstep(0.0, 0.06 + fw.y, abs(f.y - 0.03));
+    float grime = 0.85 + 0.3 * th21(floor(vec2(u * 3.0, yb * 2.0)) + vSeed);
+    vec3 frame = vKind < 0.5 ? vec3(0.07, 0.08, 0.09) : concrete * grime;
+    frame = mix(frame, concrete * 1.35, slab * near * step(0.5, vKind));
+    fAlb = mix(frame, vec3(0.012, 0.016, 0.022), gm) * ao;
+
     // lampu ruangan
     float lit = step(th21(id + vSeed * 57.0), vLit + uLitAdd) * step(0.95, yb);
     float temp = th21(id * 1.31 + vSeed * 9.0);
-    vec3 wc = temp < 0.45 ? vec3(1.0, 0.72, 0.44) : (temp < 0.82 ? vec3(1.0, 0.9, 0.78) : vec3(0.78, 0.88, 1.0));
-    float blinds = mix(1.0, 0.5 + 0.5 * step(0.5, fract(f.y * 9.0)), step(0.72, th21(id + 3.3)));
-    float inner = mix(0.7, 1.15, f.y) * (0.4 + 0.6 * th21(id + 7.7)) * blinds;
-    vec3 nearE = wc * inner * lit * m;
-    vec3 farE = vec3(1.0, 0.86, 0.68) * min(1.0, vLit + uLitAdd) * glassAvg * 0.32;
-    fEmis = mix(farE, nearE, near) * 1.05 * uWinK;
+    vec3 lamp = temp < 0.5 ? vec3(1.0, 0.7, 0.42) : (temp < 0.85 ? vec3(1.0, 0.88, 0.74) : vec3(0.8, 0.9, 1.0));
+    lamp *= 0.55 + 0.6 * th21(id + 7.7);
+    vec3 nearE = vec3(0.0);
+    if (near > 0.01 && m > 0.0) {
+      vec3 T = xf ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+      vec3 V = normalize(vWp - cameraPosition);
+      vec3 rd = vec3(dot(V, T), V.y, dot(V, vObjN));
+      vec2 wf = vec2((f.x - win.x) / (win.y - win.x), (f.y - win.z) / (win.w - win.z));
+      vec3 inside = room(wf, id + vSeed * 31.0, faceW / cols * (win.y - win.x), flH * (win.w - win.z), rd, lamp, lit);
+      // tirai: sebagian jendela tertutup separuh, kain tembus cahaya
+      float cur = step(0.7, th21(id + 4.4));
+      float drop = 0.35 + 0.6 * th21(id + 8.8);
+      float cover = cur * step(1.0 - drop, wf.y);
+      vec3 fabric = lamp * (0.45 + 0.1 * sin(wf.x * 60.0)) * lit + vec3(0.02) * (1.0 - lit);
+      nearE = mix(inside, fabric, cover * 0.9) * m;
+    }
+    vec3 farE = vec3(1.0, 0.86, 0.68) * min(1.0, vLit + uLitAdd) * glassAvg * 0.3;
+    fEmis = mix(farE, nearE, near) * uWinK;
+    // lobi dan toko di lantai dasar
     float shop = step(yb, 0.95) * (1.0 - step(0.5, vKind) * step(vKind, 1.5));
-    fEmis += vec3(1.0, 0.82, 0.58) * shop * m * 1.3;
+    fEmis += vec3(1.0, 0.8, 0.55) * shop * m * 0.9;
+    // cahaya lampu jalan yang menyiram dinding dari bawah (hanya sisi yang menghadap jalan)
+    float facing = step(0.5, -vObjN.x * sign(vWp.x));
+    fEmis += vec3(1.0, 0.6, 0.3) * 0.05 * exp(-yb / 2.5) * facing * (1.0 - gm);
   }
 `;
 
@@ -552,7 +614,7 @@ export async function initJourney(root: HTMLElement, onFail: () => void = () => 
   }
   const moon = new THREE.DirectionalLight(lin(0.62, 0.7, 0.95), 1.1);
   moon.position.copy(moonDir).multiplyScalar(100);
-  const hemi = new THREE.HemisphereLight(lin(0.1, 0.13, 0.22), lin(0.02, 0.015, 0.012), 0.8);
+  const hemi = new THREE.HemisphereLight(lin(0.1, 0.13, 0.22), lin(0.09, 0.06, 0.04), 1.5);
   scene.add(moon, moon.target, hemi);
 
   // ---------- data ----------
@@ -625,7 +687,10 @@ export async function initJourney(root: HTMLElement, onFail: () => void = () => 
   const poleZ: number[] = [];
   for (let z = 7; z > zEnd; z -= 14) poleZ.push(z);
   for (const z of poleZ)
-    for (const s of [-1, 1]) boxes.push({ x: s * 6.6, y: 0, z, w: 0.08, h: 6, d: 0.08, kind: 3, seed: 0.2, lit: 0 });
+    for (const s of [-1, 1]) {
+      boxes.push({ x: s * 6.6, y: 0, z, w: 0.07, h: 2.6, d: 0.07, kind: 3, seed: 0.2, lit: 0 });
+      boxes.push({ x: s * 6.25, y: 2.56, z, w: 0.75, h: 0.05, d: 0.06, kind: 3, seed: 0.2, lit: 0 });
+    }
 
   const bGeo = new THREE.BoxGeometry(1, 1, 1);
   const nb = boxes.length;
@@ -715,55 +780,93 @@ export async function initJourney(root: HTMLElement, onFail: () => void = () => 
     return p;
   }
   const lampPos: number[] = [];
-  for (const z of poleZ) for (const s of [-1, 1]) lampPos.push(s * 6.1, 6.05, z);
-  dots(lampPos, lin(3.2, 1.7, 0.75), 0.55, false);
+  for (const z of poleZ) for (const s of [-1, 1]) lampPos.push(s * 5.9, 2.5, z);
+  dots(lampPos, lin(3.2, 1.7, 0.75), 0.32, false);
   if (beacons.length) dots(beacons, lin(4, 0.15, 0.1), 0.45, true);
 
-  // ---------- lalu lintas: jejak lampu mobil ----------
+  // ---------- lalu lintas: mobil 3D (bodi, kabin kaca, roda, lampu depan & belakang) ----------
+  // skala: 1 unit ~ 4 m, jadi sedan ~4,6 m = 1,15 unit
   const lanes = [
-    { x: -1.5, dir: -1 },
-    { x: -4.3, dir: -1 },
-    { x: 1.5, dir: 1 },
-    { x: 4.3, dir: 1 },
+    { x: -1.45, dir: -1 },
+    { x: -4.35, dir: -1 },
+    { x: 1.45, dir: 1 },
+    { x: 4.35, dir: 1 },
   ];
-  const perLane = small ? 40 : 80;
+  const perLane = small ? 28 : 55;
   const L = zStart - zEnd;
   const tr = rng(77);
-  const cars = lanes.flatMap((ln) => Array.from({ length: perLane }, () => ({ x: ln.x, dir: ln.dir, base: tr() * L, speed: 7 + tr() * 7 })));
-  const carPos = new Float32Array(cars.length * 4 * 3);
-  const carCol = new Float32Array(cars.length * 4 * 3);
-  cars.forEach((c, i) => {
-    const cc = c.dir < 0 ? lin(2.6, 0.12, 0.08) : lin(2.6, 2.4, 2.1);
-    for (let k = 0; k < 4; k++) cc.toArray(carCol, (i * 4 + k) * 3);
-  });
-  const carGeo = new THREE.BufferGeometry();
-  carGeo.setAttribute('position', new THREE.BufferAttribute(carPos, 3));
-  carGeo.setAttribute('color', new THREE.BufferAttribute(carCol, 3));
-  const carLines = new THREE.LineSegments(
-    carGeo,
-    new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+  const cars = lanes.flatMap((ln) =>
+    Array.from({ length: perLane }, () => ({ x: ln.x + (tr() - 0.5) * 0.3, dir: ln.dir, base: tr() * L, speed: 2.4 + tr() * 2.2, s: 1.18 + tr() * 0.3 })),
   );
-  carLines.frustumCulled = false;
-  scene.add(carLines);
+  const carGeo = (() => {
+    const parts: T.BufferGeometry[] = [];
+    const part = (w: number, h: number, d: number, x: number, y: number, z: number, col: number, glow: [number, number, number]) => {
+      const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+      g.translate(x, y, z);
+      const n = g.attributes.position.count;
+      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(col), 3));
+      const gl = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) gl.set(glow, i * 3);
+      g.setAttribute('aGlow', new THREE.BufferAttribute(gl, 3));
+      parts.push(g);
+    };
+    // depan mobil = -z
+    part(0.48, 0.17, 1.15, 0, 0.15, 0, 1, [0, 0, 0]); // bodi
+    part(0.42, 0.15, 0.6, 0, 0.305, 0.06, 0.07, [0, 0, 0]); // kabin kaca gelap
+    for (const wx of [-0.2, 0.2]) for (const wz of [-0.38, 0.38]) part(0.09, 0.13, 0.2, wx, 0.065, wz, 0.03, [0, 0, 0]); // roda
+    for (const lx of [-0.16, 0.16]) {
+      part(0.11, 0.05, 0.02, lx, 0.18, -0.58, 1, [9, 8.3, 7]); // lampu depan
+      part(0.12, 0.045, 0.02, lx, 0.19, 0.58, 1, [6, 0.2, 0.1]); // lampu belakang
+    }
+    const n = parts.reduce((a, g) => a + g.attributes.position.count, 0);
+    const pos = new Float32Array(n * 3);
+    const nor = new Float32Array(n * 3);
+    const col = new Float32Array(n * 3);
+    const glw = new Float32Array(n * 3);
+    let o = 0;
+    for (const g of parts) {
+      pos.set(g.attributes.position.array as Float32Array, o);
+      nor.set(g.attributes.normal.array as Float32Array, o);
+      col.set(g.attributes.color.array as Float32Array, o);
+      glw.set(g.attributes.aGlow.array as Float32Array, o);
+      o += g.attributes.position.count * 3;
+      g.dispose();
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('aGlow', new THREE.BufferAttribute(glw, 3));
+    return geo;
+  })();
+  const carMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.55, envMapIntensity: 1.4 });
+  carMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aGlow;\nvarying vec3 vGlow;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGlow;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;');
+  };
+  const carMesh = new THREE.InstancedMesh(carGeo, carMat, cars.length);
+  carMesh.frustumCulled = false;
+  const paints = ['#15171c', '#d9dbe0', '#8a8f98', '#5b0f14', '#0f2a4a', '#2b2f36', '#eceff3', '#3a3d24'];
+  cars.forEach((_, i) => carMesh.setColorAt(i, new THREE.Color(paints[Math.floor(tr() * paints.length)])));
+  scene.add(carMesh);
+  const carM = new THREE.Matrix4();
+  const carQ = [new THREE.Quaternion(), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI)];
+  const carP = new THREE.Vector3();
+  const carS = new THREE.Vector3();
   function updateCars(t: number) {
     cars.forEach((c, i) => {
       const s = (c.base + c.speed * t) % L;
-      const z = c.dir < 0 ? zStart - s : zEnd + s;
-      const len = c.speed * 0.07;
-      for (let k = 0; k < 2; k++) {
-        const x = c.x + (k ? 0.17 : -0.17);
-        const o = (i * 4 + k * 2) * 3;
-        carPos[o] = x;
-        carPos[o + 1] = 0.28;
-        carPos[o + 2] = z;
-        carPos[o + 3] = x;
-        carPos[o + 4] = 0.28;
-        carPos[o + 5] = z - c.dir * len;
-      }
+      carP.set(c.x, 0, c.dir < 0 ? zStart - s : zEnd + s);
+      carS.setScalar(c.s);
+      carM.compose(carP, carQ[c.dir < 0 ? 0 : 1], carS);
+      carMesh.setMatrixAt(i, carM);
     });
-    carGeo.attributes.position.needsUpdate = true;
+    carMesh.instanceMatrix.needsUpdate = true;
   }
-
 
   // ---------- post ----------
   const composer = new EffectComposer(
