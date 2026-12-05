@@ -8,9 +8,11 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWit
 
 <header class="site-header" data-header>
   <div class="wrap bar">
-    <a class="brand" href="/" aria-label="Tradix Community, ke beranda">
+    <a class="brand" href="/" aria-label="Tradix Community x BingX, ke beranda">
       <img src="/images/brand/logo-96.webp" alt="" width="40" height="40" />
       <span>Tradix<b>Community</b></span>
+      <span class="collab" aria-hidden="true">&times;</span>
+      <img class="partner" src="/images/brand/bingx-white.svg" alt="" width="62" height="20" />
     </a>
 
     <nav class="desk-nav" aria-label="Navigasi utama">
@@ -136,6 +138,7 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWit
     font-weight: 700;
     letter-spacing: -0.01em;
     min-height: 44px;
+    flex-shrink: 0;
   }
   .brand img {
     width: 40px;
@@ -143,10 +146,28 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWit
     border-radius: 10px;
     border: 1px solid var(--line-2);
   }
+  .brand .collab {
+    color: var(--muted);
+    font-weight: 400;
+    font-size: 1rem;
+    margin: 0 -2px;
+  }
+  .brand img.partner {
+    width: auto;
+    height: 20px;
+    border: 0;
+    border-radius: 0;
+    transform: translateY(2px);
+  }
   .brand b {
     font-weight: 500;
     color: var(--muted);
     margin-left: 6px;
+  }
+  @media (max-width: 1180px) {
+    .brand b {
+      display: none;
+    }
   }
   .desk-nav ul {
     display: flex;
