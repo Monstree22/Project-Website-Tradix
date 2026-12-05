@@ -1,4 +1,4 @@
-// Perjalanan 3D (prototype): kamera terbang di atas jalan raya kota malam, mengikuti hologram chart harga.
+// Perjalanan 3D: kamera terbang di atas jalan raya kota malam; ketinggiannya mengikuti pergerakan harga ilustrasi.
 // Data harga di sini ILUSTRASI (dibuat dari seed tetap), bukan data market asli.
 import type * as T from 'three';
 
@@ -334,33 +334,6 @@ const roadFrag = /* glsl */ `
   }
 `;
 
-// ---------- hologram: area di bawah garis harga ----------
-const areaVert = /* glsl */ `
-  attribute float aDepth;
-  varying float vD;
-  varying float vY;
-  varying float vF;
-  void main() {
-    vD = aDepth;
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vY = wp.y;
-    vec4 mv = viewMatrix * wp;
-    vF = 1.0 - smoothstep(18.0, 70.0, -mv.z);
-    gl_Position = projectionMatrix * mv;
-  }
-`;
-const areaFrag = /* glsl */ `
-  uniform vec3 uColor;
-  varying float vD;
-  varying float vY;
-  varying float vF;
-  void main() {
-    float a = exp(-vD / 2.4) * 0.22 * vF;
-    a *= 0.82 + 0.18 * step(0.5, fract(vY * 3.0));
-    gl_FragColor = vec4(uColor * a, a);
-  }
-`;
-
 // ---------- titik bercahaya (partikel data, lampu jalan, lampu antena) ----------
 const dotVert = /* glsl */ `
   attribute float aSize;
@@ -435,7 +408,6 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   const counter = root.querySelector<HTMLElement>('[data-j-count]');
   const bar = root.querySelector<HTMLElement>('[data-j-bar]');
   const hint = root.querySelector<HTMLElement>('[data-j-hint]');
-  const tags = [...root.querySelectorAll<HTMLElement>('[data-j-tag]')];
   const params = new URLSearchParams(location.search);
   const capture = params.has('capture');
 
@@ -445,7 +417,7 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     return null;
   }
 
-  const [THREE, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }, { ShaderPass }, { Reflector }, { RoundedBoxGeometry }, { mergeGeometries }] = await Promise.all([
+  const [THREE, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }, { ShaderPass }, { Reflector }] = await Promise.all([
     import('three'),
     import('three/examples/jsm/postprocessing/EffectComposer.js'),
     import('three/examples/jsm/postprocessing/RenderPass.js'),
@@ -453,8 +425,6 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     import('three/examples/jsm/postprocessing/OutputPass.js'),
     import('three/examples/jsm/postprocessing/ShaderPass.js'),
     import('three/examples/jsm/objects/Reflector.js'),
-    import('three/examples/jsm/geometries/RoundedBoxGeometry.js'),
-    import('three/examples/jsm/utils/BufferGeometryUtils.js'),
   ]);
 
   const small = matchMedia('(max-width: 760px)').matches;
@@ -559,7 +529,7 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   // ---------- data ----------
   const series = buildSeries();
   const DZ = 1.7; // jarak antar candle
-  const Y = (v: number) => 3.2 + v * 0.7; // hologram melayang di atas jalan
+  const Y = (v: number) => 3.2 + v * 0.7; // tinggi kamera mengikuti harga
   const Zi = (i: number) => -i * DZ;
   const zStart = 30;
   const zEnd = Zi(N) - 40;
@@ -765,95 +735,6 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     carGeo.attributes.position.needsUpdate = true;
   }
 
-  // ---------- hologram chart ----------
-  const pts = series.map((k, i) => new THREE.Vector3(0, Y(k.c), Zi(i)));
-  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-  // area transparan di bawah garis, memudar ke bawah
-  const areaMat = new THREE.ShaderMaterial({
-    vertexShader: areaVert,
-    fragmentShader: areaFrag,
-    uniforms: { uColor: { value: C.holo.clone() } },
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-  });
-  {
-    const seg = N * 3;
-    const pos: number[] = [];
-    const dep: number[] = [];
-    const idx: number[] = [];
-    const v = new THREE.Vector3();
-    for (let i = 0; i <= seg; i++) {
-      curve.getPoint(i / seg, v);
-      pos.push(0, v.y, v.z, 0, 0.3, v.z);
-      dep.push(0, v.y - 0.3);
-      if (i < seg) {
-        const a = i * 2;
-        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1));
-    g.setIndex(idx);
-    const area = new THREE.Mesh(g, areaMat);
-    area.frustumCulled = false;
-    scene.add(area);
-  }
-  // candle: balok kaca bersudut bulat, permukaan mengkilap memantulkan kota, tepi menyala
-  const candleMat = new THREE.MeshPhysicalMaterial({
-    color: 0x1a1f27,
-    vertexColors: true,
-    roughness: 0.22,
-    metalness: 0,
-    // kilau cahaya bulan langsung dibuat lembut: di permukaan atas candle tadinya jadi titik silau
-    specularIntensity: 0.15,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.35,
-    envMapIntensity: 1.6,
-  });
-  candleMat.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace(
-      '#include <emissivemap_fragment>',
-      `#include <emissivemap_fragment>
-      float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2);
-      totalEmissiveRadiance += vColor.rgb * (0.3 + 1.2 * fr);`,
-    );
-  };
-  {
-    const bodies: T.BufferGeometry[] = [];
-    const wicks: T.BufferGeometry[] = [];
-    const col = new THREE.Color();
-    const paint = (g: T.BufferGeometry, c: T.Color) => {
-      const n = g.attributes.position.count;
-      const a = new Float32Array(n * 3);
-      for (let v = 0; v < n; v++) c.toArray(a, v * 3);
-      g.setAttribute('color', new THREE.BufferAttribute(a, 3));
-      return g;
-    };
-    const BW = 0.56;
-    series.forEach((k, i) => {
-      const lo = Y(Math.min(k.o, k.c));
-      const hi = Y(Math.max(k.o, k.c));
-      const bh = Math.max(0.1, hi - lo);
-      col.copy(k.c >= k.o ? C.up : C.down);
-      const r = Math.min(0.03, bh / 2 - 0.005);
-      const b = new RoundedBoxGeometry(BW, bh, BW, 2, r);
-      b.translate(0, lo + bh / 2, Zi(i));
-      bodies.push(paint(b.toNonIndexed(), col));
-      const wl = Y(k.h) - Y(k.l);
-      const w = new THREE.CylinderGeometry(0.03, 0.03, wl, 8, 1, true);
-      w.translate(0, (Y(k.h) + Y(k.l)) / 2, Zi(i));
-      wicks.push(paint(w.toNonIndexed(), col));
-    });
-    const cMesh = new THREE.Mesh(mergeGeometries(bodies), candleMat);
-    const wMesh = new THREE.Mesh(mergeGeometries(wicks), candleMat);
-    bodies.concat(wicks).forEach((g) => g.dispose());
-    scene.add(cMesh, wMesh);
-  }
-
-  const tmpV = new THREE.Vector3();
 
   // ---------- post ----------
   const composer = new EffectComposer(
@@ -963,11 +844,7 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   const stairLift = (f: number) => clamp((f - MOD0 + STEP * 0.6) / STEP, 0, modules.length - 1) * 0.85;
 
   const look = new THREE.Vector3();
-  const tagPos = [new THREE.Vector3(0, Y(series[PEAK].h) + 0.6, Zi(PEAK)), new THREE.Vector3(0, Y(series[LOW].l) - 0.6, Zi(LOW))];
   const fog = scene.fog as T.Fog;
-  const lineCol = new THREE.Color();
-  const areaColor = areaMat.uniforms.uColor.value as T.Color;
-
   let camYs = 0;
   let snap = true;
   let target = 0;
@@ -985,8 +862,7 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     camYs = snap ? camYTarget : camYs + (camYTarget - camYs) * (1 - Math.exp(-dt * 2.6));
     snap = false;
     camera.position.set(sideX + Math.sin(time * 0.25) * 0.2, camYs + Math.sin(time * 0.4) * 0.1, Zi(f) + 7);
-    // di HP teks ada di bawah, jadi kamera menunduk supaya chart tampil di separuh atas layar
-    look.set(small ? 0.4 : sideX * 0.6, Math.min(camYs + (small ? 1.2 : 0.6), Math.max(sampleY(f + ahead) + (small ? -2.5 : 4.5) + lift, camYs - 9)), Zi(f + ahead));
+    look.set(small ? 0.4 : sideX * 0.6, Math.min(camYs + (small ? 1.2 : 0.6), Math.max(sampleY(f + ahead) + 4.5 + lift, camYs - 9)), Zi(f + ahead));
     // bab 04: kamera naik tinggi, melihat seluruh kota di bawah bulan
     const crane = smooth(0.76, 0.98, cur);
     if (crane > 0) {
@@ -1020,8 +896,6 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
       mat.opacity = smooth(at - 19, at - 13, f) * (1 - smooth(at - 7.5, at - 5, f)) * (1 - crane);
       m.position.y += Math.sin(time * 0.9 + at) * 0.002;
     });
-    lineCol.copy(C.holo).lerp(C.hot, hot * 0.85);
-    areaColor.copy(lineCol);
     cine.uniforms.uTime.value = time;
 
     updateCars(time);
@@ -1040,17 +914,6 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     if (bar) bar.style.setProperty('--jp', cur.toFixed(4));
     if (hint) hint.style.opacity = (1 - smooth(0.01, 0.05, cur)).toFixed(3);
 
-    // label FOMO / panik mengikuti posisi 3D
-    const w = stage.clientWidth;
-    const h = stage.clientHeight;
-    tags.forEach((el, i) => {
-      const at = i === 0 ? PEAK : LOW;
-      const vis = smooth(at - 16, at - 8, f) * (1 - smooth(at + 3, at + 7, f));
-      tmpV.copy(tagPos[i]).project(camera);
-      el.style.opacity = tmpV.z < 1 ? vis.toFixed(3) : '0';
-      const ty = Math.min((-tmpV.y * 0.5 + 0.5) * h, small ? h * 0.42 : h - 90);
-      el.style.transform = `translate3d(${clamp((tmpV.x * 0.5 + 0.5) * w, 70, w - 70).toFixed(1)}px, ${ty.toFixed(1)}px, 0) translate(-50%, ${i === 0 ? '-120%' : '20%'})`;
-    });
 
     bloom.enabled = useBloom;
     composer.render(dt);

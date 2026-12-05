@@ -1,7 +1,7 @@
 ---
-// Perjalanan 3D di beranda: layar menempel, kamera terbang di kota malam mengikuti hologram chart (ILUSTRASI).
+// Perjalanan 3D di beranda: layar menempel, kamera terbang di kota malam; naik-turunnya mengikuti harga ILUSTRASI.
 //   01 · Market      chart naik turun terus
-//   02 · Tanpa arah  dipompa (FOMO) lalu dibuang (panik)
+//   02 · Tanpa arah  kamera dipompa naik (langit memerah) lalu jatuh
 //   03 · Di Tradix   8 papan modul asli, naik seperti anak tangga
 //   04 · Giliranmu   kamera naik, lampu kota menyala, ajakan gabung
 // Tanpa JS, tanpa WebGL2 atau dengan "kurangi animasi": bab tampil bertumpuk biasa (semua teks dan tombol terbaca).
@@ -23,9 +23,6 @@ import { roadmap } from '../data/materi';
   <div class="j-stage" data-j-stage>
     <canvas data-j-canvas aria-hidden="true"></canvas>
     <div class="j-shade" aria-hidden="true"></div>
-
-    <div class="j-tag j-tag--up" data-j-tag aria-hidden="true">Beli karena FOMO</div>
-    <div class="j-tag j-tag--down" data-j-tag aria-hidden="true">Jual karena panik</div>
 
     <div class="j-hud">
       <div class="j-chapters">
@@ -62,7 +59,6 @@ import { roadmap } from '../data/materi';
 
       <div class="j-count mono" aria-hidden="true"><b data-j-count>01</b> / 04</div>
       <div class="j-bar" aria-hidden="true"><i data-j-bar></i></div>
-      <span class="j-ill mono" aria-hidden="true">Ilustrasi</span>
 
       <span class="j-hint mono" data-j-hint aria-hidden="true">Scroll untuk mulai</span>
       <a class="j-skip mono" href="#setelah-perjalanan">Lewati animasi ↓</a>
@@ -85,10 +81,8 @@ import { roadmap } from '../data/materi';
   }
   canvas,
   .j-shade,
-  .j-tag,
   .j-count,
   .j-bar,
-  .j-ill,
   .j-hint,
   .j-skip {
     display: none;
@@ -236,20 +230,6 @@ import { roadmap } from '../data/materi';
     width: calc(var(--jp, 0) * 100%);
     background: linear-gradient(90deg, var(--accent-2), var(--up));
   }
-  .j-js .j-ill {
-    display: block;
-    position: absolute;
-    left: clamp(24px, 6vw, 96px);
-    top: calc(var(--header-h) + 20px);
-    padding: 5px 9px;
-    border: 1px solid rgb(255 255 255 / 0.16);
-    border-radius: 6px;
-    font-size: 0.68rem;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--muted);
-    background: rgb(5 11 23 / 0.5);
-  }
   .j-js .j-hint {
     display: block;
     position: absolute;
@@ -289,29 +269,6 @@ import { roadmap } from '../data/materi';
     color: var(--ink);
     border-color: rgb(255 255 255 / 0.4);
   }
-  .j-js .j-tag {
-    display: block;
-    position: absolute;
-    left: 0;
-    top: 0;
-    padding: 6px 10px;
-    border-radius: 6px;
-    font: 600 0.8rem/1 var(--font-body);
-    white-space: nowrap;
-    opacity: 0;
-    pointer-events: none;
-    will-change: transform, opacity;
-  }
-  .j-tag--up {
-    color: #b7f5d6;
-    background: rgb(8 40 26 / 0.85);
-    border: 1px solid var(--up);
-  }
-  .j-tag--down {
-    color: #ffd0d3;
-    background: rgb(50 10 14 / 0.85);
-    border: 1px solid var(--down);
-  }
 
   @media (max-width: 760px) {
     .j-mods {
@@ -347,18 +304,7 @@ import { roadmap } from '../data/materi';
       left: 20px;
       right: 20px;
     }
-    .j-js .j-ill {
-      left: 20px;
-    }
-    .j-js .j-hint {
-      bottom: 50%;
-    }
-    /* tombol bab 04 menggantikan tombol lewati di HP */
-    .j-js .j-cta .btn {
-      min-height: 44px;
-    }
-  }
-</style>
+  </style>
 
 <script>
   import { initJourney } from '../scripts/journey';
