@@ -67,21 +67,18 @@ const scenes = [
           <canvas class="term-chart" data-chart></canvas>
         </div>
 
-        {/* 03: progres 8 modul asli */}
+        {/* 03: roadmap 8 modul asli */}
         <div class="vis weeks" data-vis="2">
           <div class="weeks-head">
             <span>Roadmap belajar Tradix</span>
-            <b data-weeks-count>Minggu 1 dari 8</b>
+            <b>8 minggu</b>
           </div>
-          <div class="weeks-bar"><i data-weeks-bar></i></div>
           <ol>
             {
               roadmap.map((w) => (
-                <li data-week>
-                  <span class="dot" />
-                  <span class="num mono">{String(w.week).padStart(2, '0')}</span>
+                <li>
+                  <span class="num mono">Minggu {String(w.week).padStart(2, '0')}</span>
                   <span class="t">{w.title}</span>
-                  <span class="st" />
                 </li>
               ))
             }
@@ -315,7 +312,7 @@ const scenes = [
   /* ---------- kartu progres modul ---------- */
   .weeks {
     display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
     gap: 12px;
     padding: clamp(14px, 2vw, 22px);
     background: #0b111d;
@@ -335,19 +332,6 @@ const scenes = [
     color: var(--ink);
     font: 600 0.86rem/1.2 var(--font-mono);
   }
-  .weeks-bar {
-    height: 6px;
-    border-radius: 3px;
-    background: var(--surface-2);
-    overflow: hidden;
-  }
-  .weeks-bar i {
-    display: block;
-    height: 100%;
-    width: calc(var(--wp, 0) * 100%);
-    background: linear-gradient(90deg, var(--accent), var(--up));
-    transition: width 0.4s ease;
-  }
   .weeks ol {
     list-style: none;
     margin: 0;
@@ -358,71 +342,28 @@ const scenes = [
   }
   .weeks li {
     display: grid;
-    grid-template-columns: 18px 26px 1fr auto;
+    grid-template-columns: max-content 1fr;
     align-items: center;
-    gap: 10px;
+    gap: 14px;
     padding: 0 4px;
     min-height: 0;
     border-bottom: 1px solid var(--line);
     font-size: clamp(0.86rem, 1.15vw, 0.98rem);
-    color: var(--muted);
-    transition: color 0.3s;
+    color: var(--ink-2);
   }
   .weeks li:last-child {
     border-bottom: 0;
   }
-  .weeks .dot {
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    border: 2px solid var(--line-2);
-    display: grid;
-    place-items: center;
-    transition:
-      background-color 0.3s,
-      border-color 0.3s;
-  }
   .weeks .num {
-    font-size: 0.78rem;
+    font-size: 0.74rem;
+    letter-spacing: 0.04em;
+    color: var(--accent-2);
   }
   .weeks .t {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .weeks .st {
-    font: 500 0.7rem/1 var(--font-mono);
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
-  .weeks li.done {
-    color: var(--ink-2);
-  }
-  .weeks li.done .dot {
-    background: var(--up);
-    border-color: var(--up);
-  }
-  .weeks li.done .dot::after {
-    content: '';
-    width: 6px;
-    height: 3px;
-    border: solid #04150d;
-    border-width: 0 0 2px 2px;
-    transform: translateY(-1px) rotate(-45deg);
-  }
-  .weeks li.now {
-    color: var(--ink);
-    background: rgb(47 123 255 / 0.08);
-    border-radius: 8px;
-  }
-  .weeks li.now .dot {
-    border-color: var(--accent-2);
-    box-shadow: 0 0 0 4px rgb(91 155 255 / 0.18);
-  }
-  .weeks li.now .st {
-    color: var(--accent-2);
-  }
-
   /* ---------- poster ---------- */
   .fan {
     display: grid;
@@ -511,9 +452,6 @@ const scenes = [
     const scenes = [...story.querySelectorAll<HTMLElement>('[data-scene]')];
     const visuals = [...story.querySelectorAll<HTMLElement>('[data-vis]')];
     const dots = [...story.querySelectorAll<HTMLElement>('[data-dot]')];
-    const weeks = [...story.querySelectorAll<HTMLElement>('[data-week]')];
-    const weeksCount = story.querySelector<HTMLElement>('[data-weeks-count]')!;
-    const weeksBar = story.querySelector<HTMLElement>('[data-weeks-bar]')!.parentElement!;
     const canvas = story.querySelector<HTMLCanvasElement>('[data-chart]')!;
     const symEl = story.querySelector<HTMLElement>('[data-sym]')!;
     const tfEl = story.querySelector<HTMLElement>('[data-tf]')!;
@@ -685,6 +623,9 @@ const scenes = [
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       const lines = 5;
+      // label sumbu yang terlalu dekat dengan tag harga terakhir tidak ditulis
+      const lastIdx = Math.min(data.length, Math.ceil(reveal * data.length)) - 1;
+      const tagY = lastIdx >= 0 ? y(data[lastIdx].c) : -999;
       for (let g = 0; g <= lines; g++) {
         const p = pMin + ((pMax - pMin) * g) / lines;
         const yy = Math.round(y(p)) + 0.5;
@@ -695,6 +636,7 @@ const scenes = [
         ctx.moveTo(0, yy);
         ctx.lineTo(plotR, yy);
         ctx.stroke();
+        if (Math.abs(yy - tagY) < 20) continue;
         ctx.fillStyle = MUTED;
         ctx.fillText(fmtUsd(p), plotR + 8, yy);
       }
@@ -873,17 +815,6 @@ const scenes = [
           }
         }
         if (idx <= 1) kick();
-        if (idx === 2) {
-          const reached = Math.min(7, Math.floor(local * 1.25 * 8));
-          weeks.forEach((w, i) => {
-            w.classList.toggle('done', i < reached);
-            w.classList.toggle('now', i === reached);
-            const st = w.querySelector('.st')!;
-            st.textContent = i < reached ? 'Selesai' : i === reached ? 'Minggu ini' : '';
-          });
-          weeksCount.textContent = `Minggu ${reached + 1} dari 8`;
-          weeksBar.style.setProperty('--wp', ((reached + 0.5) / 8).toFixed(3));
-        }
       },
       { target: story, offset: ['start start', 'end end'] },
     );
