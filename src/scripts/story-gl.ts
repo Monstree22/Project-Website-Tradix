@@ -1,81 +1,79 @@
 // Visual 3D untuk cerita scroll di beranda (three.js).
-// Satu garis harga 3D bercahaya yang berubah bentuk di tiap adegan, mengikuti scroll:
-//   0 · market 24/7     : garis naik-turun terus, dengan cincin jam 24 titik di belakang
-//   1 · tanpa arah      : naik tajam (FOMO) lalu jatuh (panik), dengan penanda di puncak & dasar
-//   2 · 8 minggu        : garis menanjak bertahap melewati 8 titik minggu yang menyala
-//   3 · giliranmu       : garis melingkar jadi halo di belakang poster event asli yang terbuka
+//   0 · market 24/7   : candle 3D tercetak satu per satu mengikuti scroll, tren naik, cincin jam 24 titik
+//   1 · tanpa arah    : candle hijau besar (FOMO) lalu candle merah panjang (panik), dengan penanda
+//   2 · 8 minggu      : tangga bertingkat 8 anak tangga; tiap minggu menyala dan bola "kamu" naik
+//   3 · giliranmu     : poster event asli terbuka seperti kipas di depan cincin cahaya
 // Label teks memakai HTML (bukan teks di kanvas) supaya tajam dan tidak menabrak tepi layar.
 
 export type StoryState = { idx: number; local: number };
 
-const N = 96; // titik kontrol per bentuk
-const TUBE = 320; // segmen tabung
-const RAD = 8; // sisi tabung
-const W = 6; // lebar grafik (unit dunia)
+const C = 20; // jumlah candle
+const W = 6; // lebar area grafik (unit dunia)
+const STEPS = 8;
 
 const GREEN = [0.12, 0.78, 0.49];
 const RED = [0.95, 0.33, 0.37];
-const BLUE = [0.36, 0.61, 1];
 
 const rand = (i: number) => {
   const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
 };
 const smooth = (t: number) => t * t * (3 - 2 * t);
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
-// ---------- bentuk tiap adegan (x, y, z) + warna per titik ----------
-function shapes() {
-  const s0: number[][] = [];
-  const s1: number[][] = [];
-  const s2: number[][] = [];
-  const s3: number[][] = [];
-  const c0: number[][] = [];
-  const c1: number[][] = [];
-  const c2: number[][] = [];
-  const c3: number[][] = [];
-  const PEAK = 0.47;
-  for (let i = 0; i < N; i++) {
-    const t = i / (N - 1);
-    const x = -W / 2 + t * W;
-    // 0: tren naik dengan zig-zag
-    const zig = (Math.floor(t * 16) % 2 ? -1 : 1) * (0.18 + rand(i) * 0.12) * ((t * 16) % 1);
-    s0.push([x, -1.25 + 2.3 * t + zig * 0.9, Math.sin(t * Math.PI * 2) * 0.5]);
-    c0.push(GREEN);
-    // 1: pump lalu dump
-    let y: number;
-    if (t <= PEAK) y = -1.2 + 2.75 * Math.pow(t / PEAK, 2.4);
-    else {
-      const k = (t - PEAK) / (1 - PEAK);
-      y = 1.55 - 2.95 * smooth(Math.min(1, k * 1.5)) + Math.sin(k * 9) * 0.06 * (1 - k);
-    }
-    s1.push([x, y + (rand(i + 50) - 0.5) * 0.06, Math.sin(t * Math.PI) * 0.6]);
-    const red = smooth(Math.min(1, Math.max(0, (t - PEAK) / 0.04)));
-    c1.push(GREEN.map((g, j) => g + (RED[j] - g) * red));
-    // 2: tangga 8 minggu
-    const f = t * 8;
-    const step = Math.floor(Math.min(7.999, f));
-    const inStep = f - step;
-    const rise = smooth(Math.min(1, Math.max(0, (inStep - 0.62) / 0.38)));
-    s2.push([x, -1.35 + ((step + rise) / 8) * 2.7, -0.3 + t * 0.6]);
-    c2.push(BLUE.map((b, j) => b + (GREEN[j] - b) * t));
-    // 3: halo melingkar di belakang poster
-    const a = Math.PI / 2 - t * Math.PI * 2;
-    s3.push([Math.cos(a) * 2.55, Math.sin(a) * 2.55 + 0.1, -1.4]);
-    c3.push(BLUE.map((b, j) => b + (GREEN[j] - b) * (0.5 + 0.5 * Math.sin(t * Math.PI * 2))));
-  }
-  // posisi titik minggu (tengah tiap anak tangga)
-  const nodes = Array.from({ length: 8 }, (_, k) => {
-    const t = (k + 0.3) / 8;
-    return { t, p: [-W / 2 + t * W, -1.35 + (k / 8) * 2.7, -0.3 + t * 0.6] };
+type Candle = { o: number; c: number; h: number; l: number };
+
+// rangkaian harga penutupan -> candle (open = close sebelumnya), lalu dinormalkan ke [-1.5, 1.5]
+function toCandles(closes: number[], start: number, wickSeed: number, wick: number[] = []): Candle[] {
+  let prev = start;
+  const raw = closes.map((c, i) => {
+    const o = prev;
+    prev = c;
+    const extra = wick[i] ?? 0;
+    return {
+      o,
+      c,
+      h: Math.max(o, c) + 0.03 + rand(i + wickSeed) * 0.1 + extra,
+      l: Math.min(o, c) - 0.03 - rand(i + wickSeed + 40) * 0.1,
+    };
   });
-  const peakI = Math.round(PEAK * (N - 1));
-  const lowT = 0.8;
-  return {
-    pts: [s0, s1, s2, s3],
-    cols: [c0, c1, c2, c3],
-    nodes,
-    marks: { peakT: PEAK, lowT, peak: s1[peakI], low: s1[Math.round(lowT * (N - 1))] },
-  };
+  const lo = Math.min(...raw.map((k) => k.l));
+  const hi = Math.max(...raw.map((k) => k.h));
+  const f = (v: number) => -1.5 + ((v - lo) / (hi - lo)) * 3;
+  return raw.map((k) => ({ o: f(k.o), c: f(k.c), h: f(k.h), l: f(k.l) }));
+}
+
+function series() {
+  // 0: tren naik dengan koreksi kecil
+  const s0: number[] = [];
+  let p = 0;
+  for (let i = 0; i < C; i++) {
+    p += 0.22 + (rand(i + 7) - 0.42) * 1.1;
+    s0.push(p);
+  }
+  const c0 = toCandles(s0, -0.1, 100);
+
+  // 1: naik pelan, pump FOMO, puncak, dump panik, lalu datar di bawah
+  const PEAK = Math.round(0.54 * (C - 1));
+  const s1: number[] = [];
+  const wick1: number[] = [];
+  for (let i = 0; i < C; i++) {
+    const t = i / (C - 1);
+    let v: number;
+    if (t < 0.32) v = t * 0.9 + (rand(i + 300) - 0.5) * 0.12;
+    else if (i < PEAK) v = 0.29 + Math.pow((t - 0.32) / (0.54 - 0.32), 1.6) * 2.6;
+    else if (i === PEAK) v = 2.85;
+    else {
+      const k = (t - 0.54) / 0.28;
+      v = k < 1 ? 2.85 - smooth(k) * 3.05 : -0.2 + (rand(i + 500) - 0.5) * 0.14;
+    }
+    s1.push(v);
+    wick1.push(i === PEAK ? 0.45 : 0);
+  }
+  const c1 = toCandles(s1, -0.05, 200, wick1);
+  let low = PEAK + 1;
+  for (let i = PEAK + 1; i < C; i++) if (c1[i].l < c1[low].l) low = i;
+  return { sets: [c0, c1], peak: PEAK, low };
 }
 
 export async function initStoryGL(story: HTMLElement, state: StoryState, posters: string[]) {
@@ -86,6 +84,7 @@ export async function initStoryGL(story: HTMLElement, state: StoryState, posters
   if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) return false;
 
   const THREE = await import('three');
+  type V3 = InstanceType<typeof THREE.Vector3>;
   const mobileQ = matchMedia('(max-width: 900px)');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setClearColor(0x000000, 0);
@@ -99,58 +98,14 @@ export async function initStoryGL(story: HTMLElement, state: StoryState, posters
   world.add(tilt);
   scene.add(world);
 
-  const { pts, cols, nodes, marks } = shapes();
-  const V = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
+  // cahaya: candle & tangga berupa balok 3D yang ber-shading
+  scene.add(new THREE.HemisphereLight(0xbcd2ff, 0x0b1430, 1.1));
+  const key = new THREE.DirectionalLight(0xffffff, 1.8);
+  key.position.set(4, 6, 8);
+  const back = new THREE.PointLight(0x2f7bff, 25, 30);
+  back.position.set(-4, 2, -4);
+  scene.add(key, back);
 
-  // ---------- garis harga (tabung + cahaya) ----------
-  let cur = pts[0].map(V);
-  let curCol = cols[0].map((c) => [...c]);
-  let fromPts = cur.map((v) => v.clone());
-  let fromCol = curCol.map((c) => [...c]);
-  let morph = 1;
-  let target = 0;
-
-  const coreMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
-  const glowMat = new THREE.MeshBasicMaterial({
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.16,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const core = new THREE.Mesh(new THREE.BufferGeometry(), coreMat);
-  const glow = new THREE.Mesh(new THREE.BufferGeometry(), glowMat);
-  tilt.add(glow, core);
-  let curve = new THREE.CatmullRomCurve3(cur);
-
-  const colorize = (geo: InstanceType<typeof THREE.BufferGeometry>) => {
-    const uv = geo.getAttribute('uv');
-    const out = new Float32Array(uv.count * 3);
-    for (let i = 0; i < uv.count; i++) {
-      const f = uv.getX(i) * (N - 1);
-      const a = Math.floor(f);
-      const b = Math.min(N - 1, a + 1);
-      const k = f - a;
-      for (let j = 0; j < 3; j++) out[i * 3 + j] = curCol[a][j] + (curCol[b][j] - curCol[a][j]) * k;
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(out, 3));
-  };
-  const rebuild = () => {
-    curve = new THREE.CatmullRomCurve3(cur);
-    const g1 = new THREE.TubeGeometry(curve, TUBE, 0.045, RAD, false);
-    const g2 = new THREE.TubeGeometry(curve, TUBE, 0.16, RAD, false);
-    colorize(g1);
-    colorize(g2);
-    core.geometry.dispose();
-    glow.geometry.dispose();
-    core.geometry = g1;
-    glow.geometry = g2;
-  };
-  rebuild();
-
-  // kepala garis
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
   const haloTex = (() => {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
@@ -163,20 +118,42 @@ export async function initStoryGL(story: HTMLElement, state: StoryState, posters
     g.fillRect(0, 0, 128, 128);
     return new THREE.CanvasTexture(c);
   })();
-  const headGlow = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: haloTex, color: 0x1fc77e, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
-  );
-  headGlow.scale.setScalar(1.1);
-  tilt.add(head, headGlow);
+  const mkHalo = (color: number, size: number) => {
+    const s = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: haloTex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    s.scale.setScalar(size);
+    return s;
+  };
 
-  // ---------- lantai grid untuk kedalaman ----------
-  const grid = new THREE.GridHelper(16, 32, 0x2f7bff, 0x2f7bff);
-  const gm = grid.material as InstanceType<typeof THREE.LineBasicMaterial>;
-  gm.transparent = true;
-  gm.opacity = 0.09;
-  gm.depthWrite = false;
-  grid.position.y = -2.1;
-  tilt.add(grid);
+  // ---------- candle (instanced: badan + sumbu) ----------
+  const { sets, peak, low } = series();
+  const cur: Candle[] = sets[0].map((k) => ({ ...k }));
+  let from: Candle[] = cur.map((k) => ({ ...k }));
+  let target = 0;
+  let morph = 1;
+
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.15 });
+  const wickMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+  const bodies = new THREE.InstancedMesh(box, bodyMat, C);
+  const wicks = new THREE.InstancedMesh(box, wickMat, C);
+  bodies.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  wicks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const col = new THREE.Color();
+  for (let i = 0; i < C; i++) {
+    bodies.setColorAt(i, col.setRGB(GREEN[0], GREEN[1], GREEN[2]));
+    wicks.setColorAt(i, col);
+  }
+  tilt.add(bodies, wicks);
+  const step = W / C;
+  const bw = step * 0.66;
+  const xOf = (i: number) => -W / 2 + (i + 0.5) * step;
+  const lastGlow = mkHalo(0x1fc77e, 1.0);
+  tilt.add(lastGlow);
+
+  const dummy = new THREE.Object3D();
+  const candleColor = (k: Candle) => (k.c >= k.o ? GREEN : RED);
 
   // ---------- adegan 0: cincin jam 24 titik ----------
   const clock = new THREE.Group();
@@ -198,33 +175,60 @@ export async function initStoryGL(story: HTMLElement, state: StoryState, posters
   tilt.add(clock);
 
   // ---------- adegan 1: penanda FOMO & panik ----------
-  const markGeo = new THREE.TorusGeometry(0.16, 0.035, 12, 48);
+  const markGeo = new THREE.TorusGeometry(0.17, 0.035, 12, 48);
   const mkMark = (color: number) => {
     const g = new THREE.Group();
-    const ring = new THREE.Mesh(markGeo, new THREE.MeshBasicMaterial({ color, transparent: true, toneMapped: false }));
-    const halo = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: haloTex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
-    );
-    halo.scale.setScalar(1.3);
-    g.add(ring, halo);
+    g.add(new THREE.Mesh(markGeo, new THREE.MeshBasicMaterial({ color, toneMapped: false })), mkHalo(color, 1.2));
     tilt.add(g);
     return g;
   };
   const markPeak = mkMark(0x1fc77e);
   const markLow = mkMark(0xf2555f);
-  markPeak.position.copy(V(marks.peak));
-  markLow.position.copy(V(marks.low));
+  markPeak.position.set(xOf(peak), sets[1][peak].h + 0.22, 0.3);
+  markLow.position.set(xOf(low), sets[1][low].l - 0.22, 0.3);
 
-  // ---------- adegan 2: 8 titik minggu ----------
-  const nodeGeo = new THREE.SphereGeometry(0.13, 20, 20);
-  const nodeMeshes = nodes.map((n) => {
-    const m = new THREE.Mesh(nodeGeo, new THREE.MeshBasicMaterial({ color: 0x1b2a4a, transparent: true, toneMapped: false }));
-    m.position.copy(V(n.p));
-    tilt.add(m);
-    return m;
+  // ---------- adegan 2: tangga bertingkat 8 minggu ----------
+  const stairs = new THREE.Group();
+  tilt.add(stairs);
+  const sw = W / STEPS;
+  const baseY = -1.75;
+  const rise = 0.42;
+  const stepMeshes = Array.from({ length: STEPS }, (_, k) => {
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x16233f,
+      roughness: 0.4,
+      metalness: 0.2,
+      emissive: 0x000000,
+      transparent: true,
+    });
+    const m = new THREE.Mesh(box, mat);
+    const h = (k + 1) * rise;
+    m.userData = { h, x: -W / 2 + (k + 0.5) * sw };
+    // garis tepi atas yang menyala
+    const edge = new THREE.Mesh(
+      new THREE.BoxGeometry(sw * 0.94, 0.035, 1.24),
+      new THREE.MeshBasicMaterial({ color: 0x5b9bff, transparent: true, toneMapped: false }),
+    );
+    stairs.add(m, edge);
+    return { m, mat, edge, h, x: m.userData.x as number };
   });
+  const climber = new THREE.Mesh(new THREE.SphereGeometry(0.15, 24, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
+  const climberGlow = mkHalo(0x1fc77e, 1.2);
+  stairs.add(climber, climberGlow);
+  const climbPos = new THREE.Vector3(stepMeshes[0].x, baseY + rise + 0.16, 0.1);
 
-  // ---------- adegan 3: poster event asli ----------
+  // ---------- adegan 3: poster event asli + cincin cahaya ----------
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(2.55, 0.035, 12, 200),
+    new THREE.MeshBasicMaterial({ color: 0x5bd6c0, transparent: true, opacity: 0, toneMapped: false }),
+  );
+  halo.position.set(0, 0.1, -1.4);
+  const haloGlow = new THREE.Mesh(
+    new THREE.TorusGeometry(2.55, 0.16, 12, 200),
+    new THREE.MeshBasicMaterial({ color: 0x2f7bff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+  );
+  haloGlow.position.copy(halo.position);
+  tilt.add(halo, haloGlow);
   const posterGroup = new THREE.Group();
   posterGroup.position.z = -0.2;
   tilt.add(posterGroup);
@@ -249,7 +253,15 @@ export async function initStoryGL(story: HTMLElement, state: StoryState, posters
     return { g, m, frame, i };
   });
 
-  // ---------- partikel ----------
+  // ---------- lantai grid (desktop) & partikel ----------
+  const grid = new THREE.GridHelper(16, 32, 0x2f7bff, 0x2f7bff);
+  const gm = grid.material as InstanceType<typeof THREE.LineBasicMaterial>;
+  gm.transparent = true;
+  gm.opacity = 0.08;
+  gm.depthWrite = false;
+  grid.position.y = -2.1;
+  tilt.add(grid);
+
   const pCount = mobileQ.matches ? 140 : 260;
   const pPos = new Float32Array(pCount * 3);
   for (let i = 0; i < pCount; i++) {
@@ -276,13 +288,20 @@ export async function initStoryGL(story: HTMLElement, state: StoryState, posters
   const lClock = mkLabel('24 jam · 7 hari · tanpa libur', 'lab-clock');
   const lFomo = mkLabel('Beli karena FOMO', 'lab-up');
   const lPanic = mkLabel('Jual karena panik', 'lab-down');
-  const lWeeks = nodes.map((_, k) => mkLabel(`M${k + 1}`, 'lab-week'));
+  const lWeeks = stepMeshes.map((_, k) => mkLabel(`M${k + 1}`, 'lab-week'));
+  const weekAnchors = stepMeshes.map((s) => {
+    const o = new THREE.Object3D();
+    o.position.set(s.x, baseY + s.h, 0.62);
+    stairs.add(o);
+    return o;
+  });
 
   // ---------- ukuran & tata letak ----------
   let vw = 1;
   let vh = 1;
+  const pin = story.querySelector<HTMLElement>('.story-pin')!;
   const layout = () => {
-    const r = story.querySelector<HTMLElement>('.story-pin')!.getBoundingClientRect();
+    const r = pin.getBoundingClientRect();
     vw = Math.max(1, r.width);
     vh = Math.max(1, r.height);
     const mobile = mobileQ.matches;
@@ -310,8 +329,7 @@ export async function initStoryGL(story: HTMLElement, state: StoryState, posters
     }
   };
   layout();
-  const ro = new ResizeObserver(layout);
-  ro.observe(story.querySelector('.story-pin')!);
+  new ResizeObserver(layout).observe(pin);
 
   // ---------- pointer (desktop) ----------
   const pointer = { x: 0, y: 0 };
@@ -330,7 +348,7 @@ export async function initStoryGL(story: HTMLElement, state: StoryState, posters
   let raf = 0;
   const tmp = new THREE.Vector3();
 
-  const place = (el: HTMLElement, obj: { getWorldPosition: (v: InstanceType<typeof THREE.Vector3>) => unknown }, op: number, dy: number) => {
+  const place = (el: HTMLElement, obj: { getWorldPosition: (v: V3) => unknown }, op: number, dy: number) => {
     obj.getWorldPosition(tmp);
     tmp.project(camera);
     const w = el.offsetWidth;
@@ -341,6 +359,7 @@ export async function initStoryGL(story: HTMLElement, state: StoryState, posters
     el.style.opacity = op.toFixed(3);
   };
   const anchor = new THREE.Object3D();
+  anchor.position.set(0, 3.35, -1.6);
   tilt.add(anchor);
 
   const frame = (now: number) => {
@@ -350,79 +369,124 @@ export async function initStoryGL(story: HTMLElement, state: StoryState, posters
     const t = now / 1000;
     const idx = state.idx;
     const local = state.local;
+    const mobile = mobileQ.matches;
 
-    // ganti bentuk saat adegan berubah
-    if (idx !== target) {
-      fromPts = cur.map((v) => v.clone());
-      fromCol = curCol.map((c) => [...c]);
-      target = idx;
+    // candle berubah bentuk antara adegan 0 dan 1
+    const want = Math.min(1, idx > 1 ? 0 : idx);
+    if (idx <= 1 && want !== target) {
+      from = cur.map((k) => ({ ...k }));
+      target = want;
       morph = 0;
     }
     if (morph < 1) {
-      morph = Math.min(1, morph + dt / 0.85);
+      morph = Math.min(1, morph + dt / 0.8);
       const e = smooth(morph);
-      const tp = pts[target];
-      const tc = cols[target];
-      for (let i = 0; i < N; i++) {
-        cur[i].set(
-          fromPts[i].x + (tp[i][0] - fromPts[i].x) * e,
-          fromPts[i].y + (tp[i][1] - fromPts[i].y) * e,
-          fromPts[i].z + (tp[i][2] - fromPts[i].z) * e,
-        );
-        for (let j = 0; j < 3; j++) curCol[i][j] = fromCol[i][j] + (tc[i][j] - fromCol[i][j]) * e;
-      }
-      rebuild();
+      sets[target].forEach((k, i) => {
+        const f = from[i];
+        cur[i] = { o: f.o + (k.o - f.o) * e, c: f.c + (k.c - f.c) * e, h: f.h + (k.h - f.h) * e, l: f.l + (k.l - f.l) * e };
+      });
     }
 
-    // panjang garis mengikuti scroll di dalam adegan
-    const want = idx === 3 ? 1 : Math.min(1, 0.12 + local * 1.5);
-    drawn = Math.max(0, Math.min(1, drawn + (want - drawn) * Math.min(1, dt * 7)));
-    const segs = Math.max(1, Math.round(drawn * TUBE));
-    core.geometry.setDrawRange(0, segs * RAD * 6);
-    glow.geometry.setDrawRange(0, segs * RAD * 6);
-    curve.getPointAt(Math.min(1, segs / TUBE), head.position);
-    headGlow.position.copy(head.position);
-    const hc = curCol[Math.min(N - 1, Math.round(drawn * (N - 1)))];
-    (headGlow.material as InstanceType<typeof THREE.SpriteMaterial>).color.setRGB(hc[0], hc[1], hc[2]);
-    head.visible = headGlow.visible = idx !== 3;
-    const pulse = 1 + Math.sin(t * 4) * 0.12;
-    headGlow.scale.setScalar(1.1 * pulse);
-
+    // progres cetak mengikuti scroll di dalam adegan
+    const goal = idx === 3 ? 1 : Math.min(1, 0.1 + local * 1.5);
+    drawn = clamp01(drawn + (goal - drawn) * Math.min(1, dt * 7));
     for (let k = 0; k < 4; k++) mix[k] += ((k === idx ? 1 : 0) - mix[k]) * Math.min(1, dt * 5);
+    const pulse = 1 + Math.sin(t * 4) * 0.12;
 
-    // adegan 0
+    // ---- candle ----
+    const cVis = clamp01(mix[0] + mix[1]);
+    const shown = drawn * C;
+    let lastI = -1;
+    for (let i = 0; i < C; i++) {
+      const k = cur[i];
+      const a = smooth(clamp01(shown - i)) * cVis;
+      const cc = k.o + (k.c - k.o) * a;
+      const bh = Math.max(0.025, Math.abs(cc - k.o));
+      const x = xOf(i);
+      dummy.position.set(x, (k.o + cc) / 2, 0);
+      const on = a > 0.001 ? 1 : 0.0001;
+      dummy.scale.set(bw * on * (0.4 + 0.6 * cVis), bh * on, 0.4 * on * (0.4 + 0.6 * cVis));
+      dummy.updateMatrix();
+      bodies.setMatrixAt(i, dummy.matrix);
+      const mid = (k.o + cc) / 2;
+      const hh = mid + (k.h - mid) * a;
+      const ll = mid + (k.l - mid) * a;
+      dummy.position.set(x, (hh + ll) / 2, 0);
+      dummy.scale.set(0.045 * on, Math.max(0.0001, hh - ll), 0.045 * on);
+      dummy.updateMatrix();
+      wicks.setMatrixAt(i, dummy.matrix);
+      const rgb = candleColor({ ...k, c: cc === k.o ? k.c : cc });
+      col.setRGB(rgb[0], rgb[1], rgb[2]);
+      bodies.setColorAt(i, col);
+      wicks.setColorAt(i, col);
+      if (a > 0.5) lastI = i;
+    }
+    bodies.visible = wicks.visible = cVis > 0.02;
+    bodies.instanceMatrix.needsUpdate = true;
+    wicks.instanceMatrix.needsUpdate = true;
+    if (bodies.instanceColor) bodies.instanceColor.needsUpdate = true;
+    if (wicks.instanceColor) wicks.instanceColor.needsUpdate = true;
+    lastGlow.visible = lastI >= 0 && cVis > 0.05;
+    if (lastI >= 0) {
+      const k = cur[lastI];
+      lastGlow.position.set(xOf(lastI), k.c, 0.3);
+      const rgb = candleColor(k);
+      (lastGlow.material as InstanceType<typeof THREE.SpriteMaterial>).color.setRGB(rgb[0], rgb[1], rgb[2]);
+      lastGlow.scale.setScalar(0.9 * pulse * cVis);
+    }
+
+    // ---- adegan 0 ----
     clock.rotation.z = -t * 0.12;
     tickMats[0].opacity = 0.55 * mix[0];
     tickMats[1].opacity = 0.22 * mix[0];
-    ringMat.opacity = 0.18 * mix[0] + 0.1 * mix[3];
+    ringMat.opacity = 0.18 * mix[0];
     clock.scale.setScalar(0.85 + 0.15 * mix[0]);
 
-    // adegan 1
-    const showPeak = mix[1] * (drawn > marks.peakT ? 1 : 0);
-    const showLow = mix[1] * (drawn > marks.lowT ? 1 : 0);
-    [
-      [markPeak, showPeak],
-      [markLow, showLow],
-    ].forEach(([g, o]) => {
-      const grp = g as InstanceType<typeof THREE.Group>;
-      grp.scale.setScalar(0.001 + (o as number) * pulse);
-      grp.visible = (o as number) > 0.01;
-    });
+    // ---- adegan 1 ----
+    const showPeak = mix[1] * (shown > peak + 1 ? 1 : 0);
+    const showLow = mix[1] * (shown > low + 1 ? 1 : 0);
+    markPeak.scale.setScalar(0.001 + showPeak * pulse);
+    markLow.scale.setScalar(0.001 + showLow * pulse);
+    markPeak.visible = showPeak > 0.01;
+    markLow.visible = showLow > 0.01;
 
-    // adegan 2
-    nodeMeshes.forEach((m, k) => {
-      const lit = drawn > nodes[k].t ? 1 : 0;
-      const mat = m.material as InstanceType<typeof THREE.MeshBasicMaterial>;
-      mat.color.setRGB(0.11 + lit * 0.25, 0.17 + lit * 0.45, 0.29 + lit * 0.71);
-      mat.opacity = mix[2];
-      m.scale.setScalar(0.001 + mix[2] * (lit ? 1.15 : 0.85));
-      m.visible = mix[2] > 0.01;
+    // ---- adegan 2: tangga ----
+    const sVis = mix[2];
+    stairs.visible = sVis > 0.01;
+    const reached = Math.min(STEPS - 1, Math.floor(drawn * STEPS * 1.02));
+    stepMeshes.forEach((s, k) => {
+      const grow = smooth(clamp01(sVis * 1.6 - k * 0.07));
+      const h = Math.max(0.001, s.h * grow);
+      s.m.position.set(s.x, baseY + h / 2, 0);
+      s.m.scale.set(sw * 0.94, h, 1.2);
+      s.edge.position.set(s.x, baseY + h, 0);
+      s.edge.visible = grow > 0.05;
+      const lit = k <= reached && sVis > 0.5;
+      const tgt = lit ? 1 : 0;
+      const cur = (s.m.userData.lit as number | undefined) ?? 0;
+      const lv = cur + (tgt - cur) * Math.min(1, dt * 6);
+      s.m.userData.lit = lv;
+      // dari navy gelap ke biru-hijau menyala sesuai urutan minggu
+      const g = k / (STEPS - 1);
+      s.mat.color.setRGB(0.09 + lv * (0.18 - 0.05 * g), 0.14 + lv * (0.42 + 0.25 * g), 0.25 + lv * (0.75 - 0.35 * g));
+      s.mat.emissive.setRGB(lv * 0.03, lv * (0.08 + 0.06 * g), lv * (0.16 - 0.06 * g));
+      s.mat.opacity = Math.min(1, sVis * 1.5);
+      (s.edge.material as InstanceType<typeof THREE.MeshBasicMaterial>).opacity = sVis * (0.25 + lv * 0.75);
     });
+    const tgtStep = stepMeshes[reached];
+    climbPos.set(tgtStep.x, baseY + tgtStep.h + 0.17, 0.1);
+    climber.position.lerp(climbPos, Math.min(1, dt * 6));
+    // lompatan kecil saat berpindah anak tangga
+    const hop = Math.abs(climber.position.x - climbPos.x) > 0.05 ? 0.18 : 0;
+    climber.position.y += hop * Math.min(1, dt * 6);
+    climberGlow.position.copy(climber.position);
+    climber.scale.setScalar(sVis > 0.4 ? 1 : 0.001);
+    climberGlow.scale.setScalar(1.2 * pulse * sVis);
 
-    // adegan 3: poster terbuka seperti kipas
+    // ---- adegan 3: poster ----
     const n = posterMeshes.length;
     posterMeshes.forEach(({ g, m, frame: fr, i }) => {
-      const o = smooth(Math.min(1, Math.max(0, mix[3] * 1.4 - i * 0.12)));
+      const o = smooth(clamp01(mix[3] * 1.4 - i * 0.12));
       const off = i - (n - 1) / 2;
       g.position.set(off * 1.25 * o, -0.15 - Math.abs(off) * 0.18 * o + (1 - o) * -0.8, off * -0.05 + Math.sin(t * 0.8 + i) * 0.05);
       g.rotation.set(0, off * -0.22 * o, off * -0.11 * o);
@@ -431,26 +495,28 @@ export async function initStoryGL(story: HTMLElement, state: StoryState, posters
       (fr.material as InstanceType<typeof THREE.MeshBasicMaterial>).opacity = o * 0.35;
       g.visible = o > 0.01;
     });
-    glowMat.opacity = 0.16 - 0.06 * mix[3];
+    (halo.material as InstanceType<typeof THREE.MeshBasicMaterial>).opacity = mix[3] * 0.9;
+    (haloGlow.material as InstanceType<typeof THREE.MeshBasicMaterial>).opacity = mix[3] * 0.18;
+    halo.scale.setScalar(0.8 + 0.2 * mix[3]);
+    haloGlow.scale.copy(halo.scale);
+    halo.visible = haloGlow.visible = mix[3] > 0.01;
 
-    // gerak kamera halus
-    tilt.rotation.y += (Math.sin(t * 0.35) * 0.18 + pointer.x * 0.2 - tilt.rotation.y) * Math.min(1, dt * 3);
-    tilt.rotation.x += (0.12 + pointer.y * 0.08 - tilt.rotation.x) * Math.min(1, dt * 3);
+    // ---- kamera halus ----
+    const yaw = idx === 2 ? -0.32 : 0; // tangga sedikit menyamping supaya terlihat 3D
+    tilt.rotation.y += (yaw + Math.sin(t * 0.35) * 0.12 + pointer.x * 0.2 - tilt.rotation.y) * Math.min(1, dt * 3);
+    tilt.rotation.x += ((idx === 2 ? 0.28 : 0.12) + pointer.y * 0.08 - tilt.rotation.x) * Math.min(1, dt * 3);
     particles.rotation.y = t * 0.02;
 
     renderer.render(scene, camera);
 
-    // label HTML
-    anchor.position.set(0, 3.35, -1.6);
-    place(lClock, anchor, mix[0] > 0.5 && !mobileQ.matches ? mix[0] : 0, -12);
+    // ---- label HTML ----
+    place(lClock, anchor, mix[0] > 0.5 && !mobile ? mix[0] : 0, -12);
     place(lFomo, markPeak, showPeak > 0.5 ? showPeak : 0, -46);
     place(lPanic, markLow, showLow > 0.5 ? showLow : 0, 22);
-    const mobile = mobileQ.matches;
     lWeeks.forEach((el, k) => {
-      const lit = drawn > nodes[k].t;
-      el.classList.toggle('lit', lit);
-      const show = mix[2] > 0.5 && (!mobile || k % 2 === 0 || k === 7);
-      place(el, nodeMeshes[k], show ? mix[2] : 0, k % 2 ? 18 : -40);
+      el.classList.toggle('lit', k <= reached);
+      const show = sVis > 0.6 && (!mobile || k % 2 === 0 || k === STEPS - 1);
+      place(el, weekAnchors[k], show ? sVis : 0, 8);
     });
   };
 
