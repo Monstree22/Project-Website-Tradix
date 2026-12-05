@@ -21,8 +21,10 @@ const scenes = [
 ];
 ---
 
-<section class="story" data-story aria-label="Kenapa belajar di Tradix">
+<section class="story" data-story data-posters={JSON.stringify(posters)} aria-label="Kenapa belajar di Tradix">
   <div class="story-pin">
+    <canvas class="story-canvas" data-story-canvas aria-hidden="true"></canvas>
+    <div class="story-labels" data-story-labels aria-hidden="true"></div>
     <div class="wrap story-grid">
       <div class="story-text">
         {
@@ -62,7 +64,7 @@ const scenes = [
           <path class="draw up" pathLength="1" d="M10 250 L60 236 L100 226 L140 190 L170 120 L196 60" />
           <path class="draw down" pathLength="1" d="M196 60 L222 120 L250 200 L280 240 L320 262 L390 268" style="--delay:0.45" />
           <g class="tag t1"><circle cx="196" cy="60" r="7" /><text x="196" y="38" text-anchor="middle">Beli karena FOMO</text></g>
-          <g class="tag t2"><circle cx="320" cy="262" r="7" /><text x="320" y="240" text-anchor="middle">Jual karena panik</text></g>
+          <g class="tag t2"><circle cx="320" cy="262" r="7" /><text x="320" y="292" text-anchor="middle">Jual karena panik</text></g>
         </svg>
         {/* 2: 8 titik roadmap terisi */}
         <svg class="vis v2" viewBox="0 0 400 300" data-vis="2">
@@ -354,6 +356,98 @@ const scenes = [
     background: var(--accent-2);
   }
 
+  /* ---------- mode 3D (three.js aktif) ---------- */
+  .story-canvas,
+  .story-labels {
+    display: none;
+  }
+  .story.gl .story-canvas,
+  .story.gl .story-labels {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .story.gl .story-canvas {
+    opacity: 0;
+    animation: gl-in 0.8s 0.1s ease forwards;
+  }
+  @keyframes gl-in {
+    to {
+      opacity: 1;
+    }
+  }
+  .story.gl .story-grid {
+    position: relative;
+    z-index: 1;
+  }
+  .story.gl .story-visual {
+    visibility: hidden;
+  }
+  .story-labels :global(.gl-label) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    opacity: 0;
+    white-space: nowrap;
+    font: 600 0.92rem/1 var(--font-body);
+    padding: 7px 11px;
+    border-radius: 999px;
+    background: rgb(7 11 20 / 0.78);
+    border: 1px solid var(--line-2);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    transition: opacity 0.35s ease;
+    will-change: transform;
+  }
+  .story-labels :global(.lab-up) {
+    color: var(--up);
+    border-color: rgb(31 199 126 / 0.45);
+  }
+  .story-labels :global(.lab-down) {
+    color: var(--down);
+    border-color: rgb(242 85 95 / 0.45);
+  }
+  .story-labels :global(.lab-clock) {
+    font: 500 0.74rem/1 var(--font-mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent-2);
+  }
+  .story-labels :global(.lab-week) {
+    font: 500 0.74rem/1 var(--font-mono);
+    padding: 5px 8px;
+    color: var(--muted);
+  }
+  .story-labels :global(.lab-week.lit) {
+    color: var(--ink);
+    border-color: var(--accent-2);
+  }
+
+  @media (max-width: 900px) {
+    /* HP: visual 3D mengisi bagian atas, teks di bagian bawah layar */
+    .story.pinned.gl .story-pin {
+      align-items: end;
+      padding-bottom: max(7svh, 40px);
+    }
+    .story.gl .story-visual {
+      display: none;
+    }
+    .story.gl .story-pin::after {
+      content: '';
+      position: absolute;
+      inset: auto 0 0 0;
+      height: 55%;
+      background: linear-gradient(180deg, transparent, rgb(7 11 20 / 0.85) 45%);
+      pointer-events: none;
+    }
+    .story.gl .story-grid {
+      z-index: 2;
+    }
+  }
+
   @media (max-width: 900px) {
     .story-grid {
       grid-template-columns: 1fr;
@@ -387,6 +481,22 @@ const scenes = [
     const roadDots = [...story.querySelectorAll<SVGGElement>('.v2 .dot')];
     const n = scenes.length;
     let current = -1;
+    const glState = { idx: 0, local: 0 };
+    // three.js dimuat hanya saat bagian ini hampir terlihat
+    const posters = JSON.parse(story.dataset.posters ?? '[]') as string[];
+    const io = new IntersectionObserver(
+      (es) => {
+        if (!es[0].isIntersecting) return;
+        io.disconnect();
+        import('../scripts/story-gl')
+          .then((m) => m.initStoryGL(story, glState, posters))
+          .catch(() => {
+            /* tetap pakai visual SVG */
+          });
+      },
+      { rootMargin: '800px 0px' },
+    );
+    io.observe(story);
 
     scroll(
       (p: number) => {
@@ -402,6 +512,8 @@ const scenes = [
           visuals.forEach((v, i) => v.classList.toggle('on', i === idx));
           dots.forEach((d, i) => d.classList.toggle('on', i <= idx));
         }
+        glState.idx = idx;
+        glState.local = local;
         const v = visuals[idx];
         v.style.setProperty('--lp', local.toFixed(3));
         v.classList.toggle('s-mid', local > 0.35);
