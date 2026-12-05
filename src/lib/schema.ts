@@ -64,7 +64,15 @@ export function breadcrumbs(base: URL | undefined, crumbs: { label: string; href
 
 export function article(
   base: URL | undefined,
-  a: { title: string; description: string; path: string; section: string; image?: string },
+  a: {
+    title: string;
+    description: string;
+    path: string;
+    section: string;
+    image?: string;
+    date?: string;
+    person?: { name: string; path: string; sameAs?: string };
+  },
 ) {
   return {
     '@context': 'https://schema.org',
@@ -77,7 +85,15 @@ export function article(
     url: abs(a.path, base),
     mainEntityOfPage: abs(a.path, base),
     image: abs(a.image ?? '/og-image.jpg', base),
-    author: { '@id': orgId(base), '@type': 'Organization', name: site.name, url: abs('/', base) },
+    ...(a.date ? { datePublished: a.date } : {}),
+    author: a.person
+      ? {
+          '@type': 'Person',
+          name: a.person.name,
+          url: abs(a.person.path, base),
+          ...(a.person.sameAs ? { sameAs: [a.person.sameAs] } : {}),
+        }
+      : { '@id': orgId(base), '@type': 'Organization', name: site.name, url: abs('/', base) },
     publisher: {
       '@type': 'Organization',
       '@id': orgId(base),

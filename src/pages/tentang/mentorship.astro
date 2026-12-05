@@ -73,7 +73,7 @@ const formats = [
         <p class="lead">Mereka juga yang membawakan sesi di webinar dan seminar offline Tradix.</p>
       </div>
       <div class="grid grid-3 mentors">
-        {mentors.map((p) => <PersonCard person={p} />)}
+        {mentors.map((p) => <PersonCard person={p} href={p.group === 'founder' ? '/tentang/founder/' : `/tentang/${p.slug}/`} />)}
       </div>
     </div>
   </section>

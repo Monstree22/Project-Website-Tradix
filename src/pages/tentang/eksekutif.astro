@@ -7,8 +7,9 @@ import { founder, executives } from '../../data/team';
 
 
 const duties = [
-  { title: 'Founder', text: 'Arah komunitas, kurikulum dan kualitas materi.' },
-  { title: 'Eksekutif', text: 'Market Outlook mingguan, sharing analisa dan bedah chart bersama member.' },
+  { title: 'Founder · Kenzo', text: 'Arah komunitas, kurikulum, kualitas materi dan call crypto.' },
+  { title: 'Crypto Desk · Zean', text: 'Market Outlook mingguan dan analisa crypto.' },
+  { title: 'Forex Desk · Koh', text: 'Analisa forex dan bedah chart bersama member.' },
   { title: 'Member', text: 'Belajar bareng, bertanya di grup dan berbagi setup untuk dibahas bersama.' },
 ];
 ---
@@ -32,7 +33,7 @@ const duties = [
         <p class="lead">Eksekutif yang menjalankan Tradix bersama founder {founder.name}.</p>
       </div>
       <div class="grid grid-3 execs">
-        {executives.map((p) => <PersonCard person={p} />)}
+        {executives.map((p) => <PersonCard person={p} href={`/tentang/${p.slug}/`} />)}
       </div>
       <a class="link-arrow founder-link" href="/tentang/founder/">Kenali founder Tradix, {founder.name}</a>
     </div>
@@ -74,7 +75,7 @@ const duties = [
     margin: 0;
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     border-top: 1px solid var(--line-2);
   }
   .duties li {
@@ -84,6 +85,11 @@ const duties = [
   }
   .duties p {
     color: var(--ink-2);
+  }
+  @media (max-width: 1000px) {
+    .duties {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
   @media (max-width: 760px) {
     .duties {

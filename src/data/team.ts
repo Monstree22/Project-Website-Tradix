@@ -10,6 +10,7 @@ export type Person = {
   group: 'founder' | 'eksekutif';
   photo: string;
   instagram?: string; // tanpa @, mis. 'kenzosanda'
+  desk?: 'crypto' | 'forex'; // pegangan analisa: crypto atau forex
   focus: string[];
   bio: string;
 };
@@ -22,28 +23,30 @@ export const team: Person[] = [
     group: 'founder',
     photo: '/images/team/kenzo.webp',
     instagram: 'kenzosanda',
-    focus: ['Technical Analysis', 'Market Structure', 'Crypto'],
-    bio: 'Mendirikan Tradix sebagai tempat belajar trading tanpa hype. Rutin membawakan sesi technical analysis di webinar dan meetup Tradix.',
+    focus: ['Founder', 'Call crypto', 'Market Structure'],
+    bio: 'Mendirikan Tradix sebagai tempat belajar trading tanpa hype. Membagikan call crypto untuk member dan rutin membawakan sesi technical analysis di webinar dan meetup Tradix.',
   },
   {
     slug: 'zean',
     name: 'Zean',
-    role: 'Eksekutif Tradix',
+    role: 'Crypto Desk · Market Outlook',
     group: 'eksekutif',
     photo: '/images/team/zean-eksekutif.webp',
     instagram: 'zeeeeerrr_rr',
-    focus: ['Market Outlook', 'Crypto & Forex'],
-    bio: 'Membawakan Market Outlook mingguan Tradix, membahas kondisi market crypto dan forex untuk minggu berjalan.',
+    desk: 'crypto',
+    focus: ['Market Outlook', 'Analisa crypto', 'Siklus Bitcoin'],
+    bio: 'Memegang analisa crypto Tradix dan membawakan Market Outlook mingguan: kondisi market, level penting, dan skenario yang perlu diperhatikan.',
   },
   {
     slug: 'koh',
     name: 'Koh',
-    role: 'Eksekutif Tradix',
+    role: 'Forex Desk',
     group: 'eksekutif',
     photo: '/images/team/koh-eksekutif.webp',
     instagram: '888qzr',
-    focus: ['Technical Analysis', 'Bedah chart', 'Market Outlook'],
-    bio: 'Membedah chart dan setup bersama member, mengisi sesi teknikal di seminar offline, dan ikut membawakan Market Outlook mingguan.',
+    desk: 'forex',
+    focus: ['Forex', 'Technical Analysis', 'Bedah chart'],
+    bio: 'Memegang analisa forex Tradix, membedah chart dan setup bersama member, dan mengisi sesi teknikal di seminar offline.',
   },
 ];
 

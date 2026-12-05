@@ -1,0 +1,245 @@
+---
+// Profil eksekutif: /tentang/zean/, /tentang/koh/ (founder punya halaman sendiri di /tentang/founder/).
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import EventCard from '../../components/EventCard.astro';
+import CtaBand from '../../components/CtaBand.astro';
+import JsonLd from '../../components/JsonLd.astro';
+import { executives, type Person } from '../../data/team';
+import { events, formatDate } from '../../data/events';
+import { site } from '../../data/site';
+import { getOutlooks, marketLabel } from '../../lib/outlook';
+import { breadcrumbs } from '../../lib/schema';
+
+export function getStaticPaths() {
+  return executives.map((p) => ({ params: { slug: p.slug }, props: { person: p } }));
+}
+interface Props {
+  person: Person;
+}
+const { person } = Astro.props;
+const posts = (await getOutlooks()).filter((o) => o.author.slug === person.slug);
+const sessions = events.filter((e) => e.speakers.some((s) => s.name === person.name));
+const deskName = person.desk ? `${marketLabel[person.desk]} Desk` : 'Eksekutif';
+const ig = person.instagram ? `https://www.instagram.com/${person.instagram}/` : undefined;
+const path = `/tentang/${person.slug}/`;
+---
+
+<Base title={`${person.name}, ${person.role}`} description={`${person.name}, ${person.role} Tradix Community. ${person.bio}`}>
+  <JsonLd
+    data={[
+      breadcrumbs(Astro.site, [
+        { label: 'Tentang', href: '/tentang/' },
+        { label: 'Eksekutif', href: '/tentang/eksekutif/' },
+        { label: person.name, href: path },
+      ]),
+      {
+        '@context': 'https://schema.org',
+        '@type': 'ProfilePage',
+        mainEntity: {
+          '@type': 'Person',
+          name: person.name,
+          jobTitle: person.role,
+          description: person.bio,
+          image: new URL(person.photo, Astro.site).href,
+          url: new URL(path, Astro.site).href,
+          knowsAbout: person.focus,
+          worksFor: { '@type': 'Organization', name: site.name, url: new URL('/', Astro.site).href },
+          ...(ig ? { sameAs: [ig] } : {}),
+        },
+      },
+    ]}
+  />
+
+  <section class="p-hero">
+    <div class="wrap p-grid">
+      <div class="p-copy" data-enter>
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a href="/">Beranda</a><span aria-hidden="true">/</span><a href="/tentang/eksekutif/">Eksekutif</a><span
+            aria-hidden="true">/</span
+          ><a href={path} aria-current="page">{person.name}</a>
+        </nav>
+        <span class:list={['badge', person.desk === 'forex' ? 'badge--warn' : 'badge--up']}>{deskName}</span>
+        <h1>{person.name}</h1>
+        <p class="role">{person.role}</p>
+        <p class="lead">{person.bio}</p>
+        <div class="chips">{person.focus.map((f) => <span class="chip">{f}</span>)}</div>
+        <div class="btn-row">
+          {
+            posts.length > 0 && (
+              <a class="btn btn--primary" href="#analisa">
+                <Icon name="chart" /> Baca analisa {person.name}
+              </a>
+            )
+          }
+          {
+            ig && (
+              <a class="btn btn--ghost" href={ig} target="_blank" rel="noopener">
+                <Icon name="instagram" /> @{person.instagram}
+              </a>
+            )
+          }
+        </div>
+      </div>
+      <div class="frame p-photo" data-enter>
+        <img src={person.photo} alt={`Foto ${person.name}, ${person.role} Tradix Community`} width="480" height="600" />
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--alt" id="analisa">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow">Market Outlook</span>
+        <h2>Analisa dari {person.name}</h2>
+      </div>
+      {
+        posts.length > 0 ? (
+          <div class="posts">
+            {posts.map((o) => (
+              <a class="card post" href={`/outlook/${o.slug}/`}>
+                {o.chart && (
+                  <div class="frame thumb">
+                    <img src={o.chart} alt="" width="1800" height="893" loading="lazy" />
+                  </div>
+                )}
+                <div class="post-copy">
+                  <span class="badge badge--neutral">
+                    {o.pair} · {o.timeframe}
+                  </span>
+                  <h3>{o.title}</h3>
+                  <p>{o.summary}</p>
+                  <p class="muted small">
+                    <time datetime={o.date}>{formatDate(o.date)}</time>
+                  </p>
+                </div>
+              </a>
+            ))}
+          </div>
+        ) : (
+          <div class="card empty">
+            <p>
+              Analisa {person.desk ? marketLabel[person.desk].toLowerCase() : ''} pertama dari {person.name} segera tayang di sini. Sambil
+              menunggu, ikuti pembahasannya live di Market Outlook mingguan.
+            </p>
+            <a class="link-arrow" href="/outlook/">
+              Lihat semua Market Outlook
+            </a>
+          </div>
+        )
+      }
+    </div>
+  </section>
+
+  {
+    sessions.length > 0 && (
+      <section class="section">
+        <div class="wrap">
+          <div class="section-head">
+            <span class="eyebrow">Sesi</span>
+            <h2>{person.name} di panggung Tradix</h2>
+          </div>
+          <div class="grid grid-3">
+            {sessions.map((e) => (
+              <EventCard event={e} compact />
+            ))}
+          </div>
+        </div>
+      </section>
+    )
+  }
+
+  <CtaBand title={`Belajar bareng ${person.name}`} />
+</Base>
+
+<style>
+  .p-hero {
+    padding-top: calc(var(--header-h) + clamp(40px, 6vw, 80px));
+    padding-bottom: clamp(56px, 8vw, 104px);
+    background:
+      radial-gradient(50% 70% at 75% 30%, rgb(47 123 255 / 0.2), transparent 70%),
+      var(--bg);
+  }
+  .p-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: clamp(32px, 6vw, 88px);
+    align-items: center;
+  }
+  .p-grid > * {
+    min-width: 0;
+  }
+  .p-copy {
+    display: grid;
+    gap: 18px;
+    justify-items: start;
+  }
+  .p-copy h1 {
+    font-size: clamp(3.5rem, 9vw, 7rem);
+    letter-spacing: -0.04em;
+    line-height: 0.95;
+  }
+  .role {
+    font: 500 0.95rem/1.3 var(--font-mono);
+    color: var(--accent-2);
+    letter-spacing: 0.04em;
+  }
+  .p-photo {
+    aspect-ratio: 4 / 5;
+    border-radius: 28px;
+    border: 1px solid var(--line-2);
+    box-shadow: 0 40px 80px -40px rgb(47 123 255 / 0.5);
+    max-width: 440px;
+    justify-self: end;
+    width: 100%;
+  }
+  .p-photo img {
+    object-position: center 20%;
+  }
+  .posts {
+    display: grid;
+    gap: 16px;
+  }
+  .post {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(16px, 3vw, 32px);
+    padding: 12px;
+  }
+  .post-copy {
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+    padding: 8px;
+  }
+  .post h3 {
+    font-size: clamp(1.3rem, 2.4vw, 1.7rem);
+    overflow-wrap: anywhere;
+  }
+  .thumb {
+    aspect-ratio: 16 / 9;
+    background: #fff;
+  }
+  .thumb img {
+    object-position: 60% 30%;
+  }
+  .small {
+    font-size: 0.88rem !important;
+  }
+  .empty {
+    max-width: 640px;
+  }
+  @media (max-width: 900px) {
+    .p-grid {
+      grid-template-columns: 1fr;
+    }
+    .p-photo {
+      order: -1;
+      justify-self: start;
+      max-width: 320px;
+    }
+    .post {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

@@ -1,0 +1,186 @@
+---
+// Daftar Market Outlook: dibagi Crypto Desk (Zean) dan Forex Desk (Koh).
+import Base from '../../layouts/Base.astro';
+import PageHero from '../../components/PageHero.astro';
+import Icon from '../../components/Icon.astro';
+import CtaBand from '../../components/CtaBand.astro';
+import { getOutlooks, marketLabel } from '../../lib/outlook';
+import { executives } from '../../data/team';
+import { formatDate, events } from '../../data/events';
+
+const list = await getOutlooks();
+const desks = (['crypto', 'forex'] as const).map((m) => ({
+  market: m,
+  person: executives.find((p) => p.desk === m),
+  count: list.filter((o) => o.market === m).length,
+}));
+const weekly = events.find((e) => e.slug === 'market-outlook-mingguan');
+---
+
+<Base
+  title="Market Outlook"
+  description="Analisa crypto dan forex dari tim Tradix Community: level penting, skenario dan siklus market. Crypto Desk oleh Zean, Forex Desk oleh Koh."
+>
+  <PageHero
+    eyebrow="Market Outlook"
+    title="Analisa market dari tim Tradix"
+    lead="Level penting, skenario dan konteks market yang dibahas setiap minggu. Bacaan untuk belajar membaca market, bukan sinyal untuk diikuti mentah-mentah."
+    crumbs={[{ label: 'Outlook', href: '/outlook/' }]}
+  />
+
+  <section class="section section--tight">
+    <div class="wrap">
+      <div class="desks">
+        {
+          desks.map(
+            (d) =>
+              d.person && (
+                <a class="card desk" href={`/tentang/${d.person.slug}/`}>
+                  <img src={d.person.photo} alt="" width="72" height="72" loading="lazy" />
+                  <div>
+                    <span class:list={['badge', d.market === 'crypto' ? 'badge--up' : 'badge--warn']}>{marketLabel[d.market]} Desk</span>
+                    <h2>{d.person.name}</h2>
+                    <p>{d.count > 0 ? `${d.count} analisa` : 'Analisa pertama segera hadir'}</p>
+                  </div>
+                  <Icon name="arrow" />
+                </a>
+              ),
+          )
+        }
+      </div>
+      {
+        weekly && (
+          <p class="weekly muted">
+            <Icon name="calendar" /> Market Outlook live {weekly.recurring?.toLowerCase()}
+            {weekly.time ? `, ${weekly.time}` : ''} di {weekly.place}.
+            {weekly.registerUrl && (
+              <a href={weekly.registerUrl} target="_blank" rel="noopener">
+                Daftar sesi berikutnya
+              </a>
+            )}
+          </p>
+        )
+      }
+    </div>
+  </section>
+
+  <section class="section section--alt">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow">Terbaru</span>
+        <h2>Semua analisa</h2>
+      </div>
+      <div class="grid grid-2 posts">
+        {
+          list.map((o) => (
+            <a class="card post" href={`/outlook/${o.slug}/`}>
+              {o.chart && (
+                <div class="frame thumb">
+                  <img src={o.chart} alt="" width="1800" height="893" loading="lazy" />
+                </div>
+              )}
+              <div class="chips">
+                <span class:list={['badge', o.market === 'crypto' ? 'badge--up' : 'badge--warn']}>{marketLabel[o.market]}</span>
+                <span class="badge badge--neutral">
+                  {o.pair} · {o.timeframe}
+                </span>
+              </div>
+              <h3>{o.title}</h3>
+              <p>{o.summary}</p>
+              <p class="meta">
+                {o.author.name} · <time datetime={o.date}>{formatDate(o.date)}</time>
+              </p>
+            </a>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <CtaBand title="Ikut bahas market tiap minggu" text="Market Outlook dibahas live bersama tim Tradix. Gabung gratis di grup WhatsApp untuk dapat link sesinya." />
+</Base>
+
+<style>
+  .desks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .desk {
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 18px;
+  }
+  .desk img {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    object-fit: cover;
+    object-position: top;
+    border: 1px solid var(--line-2);
+  }
+  .desk div {
+    display: grid;
+    gap: 6px;
+    justify-items: start;
+    min-width: 0;
+  }
+  .desk h2 {
+    font-size: 1.5rem;
+  }
+  .desk p {
+    font-size: 0.92rem;
+    color: var(--muted);
+  }
+  .desk > :global(svg) {
+    width: 22px;
+    height: 22px;
+    color: var(--muted);
+  }
+  .weekly {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 18px;
+    font-size: 0.95rem;
+  }
+  .weekly :global(svg) {
+    width: 18px;
+    height: 18px;
+  }
+  .weekly a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent-2);
+    font-weight: 600;
+  }
+  .post {
+    padding: 12px 12px 22px;
+  }
+  .post > :not(.thumb) {
+    margin-inline: 10px;
+  }
+  .thumb {
+    aspect-ratio: 16 / 9;
+    background: #fff;
+  }
+  .thumb img {
+    object-fit: cover;
+    object-position: 60% 30%;
+  }
+  .post h3 {
+    font-size: 1.3rem;
+    overflow-wrap: anywhere;
+  }
+  .meta {
+    font-size: 0.88rem !important;
+    color: var(--muted) !important;
+  }
+  @media (max-width: 760px) {
+    .desks {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

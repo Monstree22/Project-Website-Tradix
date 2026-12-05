@@ -40,7 +40,8 @@ Site copy is Indonesian, casual but clear ("kamu", not "Anda"). Match the tone o
 
 ## Team (`team.ts`)
 
-- `group` is `'eksekutif'` (shown on `/tentang/eksekutif/`) or `'mentor'` (shown on `/tentang/mentorship/` and eksekutif).
+- `group` is `'founder'` (page `/tentang/founder/`) or `'eksekutif'` (card on `/tentang/eksekutif/` plus an own profile page `/tentang/<slug>/`).
+- `desk` is `'crypto'` or `'forex'`: which Market Outlook desk the person runs (currently Zean = crypto + Market Outlook host, Koh = forex; Kenzo is founder and gives crypto calls).
 - `bio` describes what the person does at Tradix, in one or two sentences. If the user gives no bio, write a neutral one from facts you do have (role, sessions they spoke at) and say so in your report. Do not invent credentials, years of experience or trading results.
 - Photos are 4:5 head-and-shoulders crops, 600px wide. If the only source is an event poster, crop the person out with the optional crop box in `prep-image.py`, then look at the result before using it.
 
@@ -66,6 +67,10 @@ Each week has a Markdown file rendered as a 3D book on desktop (scroll turns pag
 - One `> quote` per page becomes the "Ingat" note on the left page. A second quote stays in the text.
 - `<!-- visual: name -->` puts a diagram on the left page. Names are the keys in `src/data/diagrams.ts`; a wrong name fails the build with a clear message. To add a diagram, add an entry there using one of the existing types (`chart`, `bars`, `book`, `timeline`, `table`, `anatomy`).
 - Content is education, not financial advice: no profit promises, and keep numbers checkable (for example, recovery after a 50% loss is +100%).
+
+## Market Outlook (`src/content/outlook/`)
+
+One analysis = one `YYYY-MM-DD-short-title.md` file; the format is documented in `src/content/outlook/README.md`. `author` must be a team slug. Write only what the author's chart or notes say: never invent levels, targets or reasoning. Keep the author's own disclaimer, record the price at the time of posting, and if an old projection missed, add an `## Update` section instead of deleting it. Chart screenshots go to `public/images/outlook/` as ~1800px WebP.
 
 ## Images
 
