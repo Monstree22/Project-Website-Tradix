@@ -372,8 +372,8 @@ const dotVert = /* glsl */ `
   void main() {
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     float on = aBlink < 0.0 ? 1.0 : step(0.55, fract(uTime * 0.6 + aBlink));
-    vC = aColor * on;
-    gl_PointSize = aSize * uPx / -mv.z;
+    vC = aColor * on * smoothstep(2.5, 7.0, -mv.z); // titik dekat kamera tidak jadi gumpalan putih
+    gl_PointSize = min(aSize * uPx / -mv.z, 48.0);
     gl_Position = projectionMatrix * mv;
   }
 `;
@@ -445,7 +445,7 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     return null;
   }
 
-  const [THREE, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }, { ShaderPass }, { Reflector }] = await Promise.all([
+  const [THREE, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }, { ShaderPass }, { Reflector }, { RoundedBoxGeometry }, { mergeGeometries }] = await Promise.all([
     import('three'),
     import('three/examples/jsm/postprocessing/EffectComposer.js'),
     import('three/examples/jsm/postprocessing/RenderPass.js'),
@@ -453,6 +453,8 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     import('three/examples/jsm/postprocessing/OutputPass.js'),
     import('three/examples/jsm/postprocessing/ShaderPass.js'),
     import('three/examples/jsm/objects/Reflector.js'),
+    import('three/examples/jsm/geometries/RoundedBoxGeometry.js'),
+    import('three/examples/jsm/utils/BufferGeometryUtils.js'),
   ]);
 
   const small = matchMedia('(max-width: 760px)').matches;
@@ -523,7 +525,8 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
         new THREE.ShaderMaterial({
           vertexShader: skyVert,
           fragmentShader: skyFrag,
-          uniforms: { uMoonDir: { value: moonDir }, uTime: { value: 0 }, uHot: { value: 0 }, uCold: { value: 0 }, uStars: { value: 0 } },
+          // bulan disembunyikan di pantulan agar tidak jadi titik silau di permukaan mengkilap
+          uniforms: { uMoonDir: { value: new THREE.Vector3(0, -1, 0) }, uTime: { value: 0 }, uHot: { value: 0 }, uCold: { value: 0 }, uStars: { value: 0 } },
           side: THREE.BackSide,
           depthWrite: false,
         }),
@@ -765,8 +768,6 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   // ---------- hologram chart ----------
   const pts = series.map((k, i) => new THREE.Vector3(0, Y(k.c), Zi(i)));
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-  const lineMat = new THREE.MeshBasicMaterial({ color: C.holo.clone().multiplyScalar(2.4) });
-  scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, N * 6, 0.04, 6, false), lineMat));
   // area transparan di bawah garis, memudar ke bawah
   const areaMat = new THREE.ShaderMaterial({
     vertexShader: areaVert,
@@ -800,32 +801,58 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     area.frustumCulled = false;
     scene.add(area);
   }
-  // candle tipis tembus pandang
-  const candleMat = new THREE.MeshBasicMaterial();
-  const cGeo = new THREE.BoxGeometry(1, 1, 1);
-  const cBodies = new THREE.InstancedMesh(cGeo, candleMat, N);
-  const cWicks = new THREE.InstancedMesh(cGeo, candleMat, N);
-  const col = new THREE.Color();
-  series.forEach((k, i) => {
-    const lo = Y(Math.min(k.o, k.c));
-    const hi = Y(Math.max(k.o, k.c));
-    const bh = Math.max(0.08, hi - lo);
-    m4.makeScale(0.34, bh, 0.34).setPosition(0, lo + bh / 2, Zi(i));
-    cBodies.setMatrixAt(i, m4);
-    m4.makeScale(0.045, Y(k.h) - Y(k.l), 0.045).setPosition(0, (Y(k.h) + Y(k.l)) / 2, Zi(i));
-    cWicks.setMatrixAt(i, m4);
-    col.copy(k.c >= k.o ? C.up : C.down).multiplyScalar(1.5);
-    cBodies.setColorAt(i, col);
-    cWicks.setColorAt(i, col);
+  // candle: balok kaca bersudut bulat, permukaan mengkilap memantulkan kota, tepi menyala
+  const candleMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1a1f27,
+    vertexColors: true,
+    roughness: 0.22,
+    metalness: 0,
+    // kilau cahaya bulan langsung dibuat lembut: di permukaan atas candle tadinya jadi titik silau
+    specularIntensity: 0.15,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.35,
+    envMapIntensity: 1.6,
   });
-  scene.add(cBodies, cWicks);
+  candleMat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+      float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2);
+      totalEmissiveRadiance += vColor.rgb * (0.3 + 1.2 * fr);`,
+    );
+  };
+  {
+    const bodies: T.BufferGeometry[] = [];
+    const wicks: T.BufferGeometry[] = [];
+    const col = new THREE.Color();
+    const paint = (g: T.BufferGeometry, c: T.Color) => {
+      const n = g.attributes.position.count;
+      const a = new Float32Array(n * 3);
+      for (let v = 0; v < n; v++) c.toArray(a, v * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+      return g;
+    };
+    const BW = 0.56;
+    series.forEach((k, i) => {
+      const lo = Y(Math.min(k.o, k.c));
+      const hi = Y(Math.max(k.o, k.c));
+      const bh = Math.max(0.1, hi - lo);
+      col.copy(k.c >= k.o ? C.up : C.down);
+      const r = Math.min(0.03, bh / 2 - 0.005);
+      const b = new RoundedBoxGeometry(BW, bh, BW, 2, r);
+      b.translate(0, lo + bh / 2, Zi(i));
+      bodies.push(paint(b.toNonIndexed(), col));
+      const wl = Y(k.h) - Y(k.l);
+      const w = new THREE.CylinderGeometry(0.03, 0.03, wl, 8, 1, true);
+      w.translate(0, (Y(k.h) + Y(k.l)) / 2, Zi(i));
+      wicks.push(paint(w.toNonIndexed(), col));
+    });
+    const cMesh = new THREE.Mesh(mergeGeometries(bodies), candleMat);
+    const wMesh = new THREE.Mesh(mergeGeometries(wicks), candleMat);
+    bodies.concat(wicks).forEach((g) => g.dispose());
+    scene.add(cMesh, wMesh);
+  }
 
-  const FLOW = small ? 90 : 160;
-  const flowU = new Float32Array(FLOW).map(() => Math.random());
-  const flowSpeed = new Float32Array(FLOW).map(() => 0.004 + Math.random() * 0.006);
-  const flow = dots(new Array(FLOW * 3).fill(0), C.holo.clone().multiplyScalar(2), 0.16, false);
-  const flowAttr = flow.geometry.attributes.position as T.BufferAttribute;
-  const flowColAttr = flow.geometry.attributes.aColor as T.BufferAttribute;
   const tmpV = new THREE.Vector3();
 
   // ---------- post ----------
@@ -958,7 +985,8 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     camYs = snap ? camYTarget : camYs + (camYTarget - camYs) * (1 - Math.exp(-dt * 2.6));
     snap = false;
     camera.position.set(sideX + Math.sin(time * 0.25) * 0.2, camYs + Math.sin(time * 0.4) * 0.1, Zi(f) + 7);
-    look.set(small ? 0.4 : sideX * 0.6, Math.min(camYs + (small ? 1.2 : 0.6), Math.max(sampleY(f + ahead) + 4.5 + lift, camYs - 9)), Zi(f + ahead));
+    // di HP teks ada di bawah, jadi kamera menunduk supaya chart tampil di separuh atas layar
+    look.set(small ? 0.4 : sideX * 0.6, Math.min(camYs + (small ? 1.2 : 0.6), Math.max(sampleY(f + ahead) + (small ? -2.5 : 4.5) + lift, camYs - 9)), Zi(f + ahead));
     // bab 04: kamera naik tinggi, melihat seluruh kota di bawah bulan
     const crane = smooth(0.76, 0.98, cur);
     if (crane > 0) {
@@ -993,19 +1021,10 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
       m.position.y += Math.sin(time * 0.9 + at) * 0.002;
     });
     lineCol.copy(C.holo).lerp(C.hot, hot * 0.85);
-    lineMat.color.copy(lineCol).multiplyScalar(2.4 - cold * 1.2);
     areaColor.copy(lineCol);
     cine.uniforms.uTime.value = time;
 
     updateCars(time);
-    for (let i = 0; i < FLOW; i++) {
-      flowU[i] = (flowU[i] + flowSpeed[i] * dt * (1 + hot * 2)) % 1;
-      curve.getPointAt(flowU[i], tmpV);
-      flowAttr.setXYZ(i, tmpV.x, tmpV.y + 0.04, tmpV.z);
-      flowColAttr.setXYZ(i, lineCol.r * 2, lineCol.g * 2, lineCol.b * 2);
-    }
-    flowAttr.needsUpdate = true;
-    flowColAttr.needsUpdate = true;
 
     // teks per bab
     chapters.forEach((el, i) => {
