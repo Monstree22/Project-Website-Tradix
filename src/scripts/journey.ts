@@ -40,61 +40,6 @@ function buildSeries(): Candle[] {
 }
 
 // ---------- shader ----------
-const pillarVert = /* glsl */ `
-  varying vec3 vLocal;
-  varying vec3 vSize;
-  varying vec3 vN;
-  varying float vDepth;
-  varying float vY;
-  varying float vRand;
-  void main() {
-    vec3 s = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-    vSize = s;
-    vLocal = position * s;
-    vN = normal;
-    vRand = fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453);
-    vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
-    vY = wp.y;
-    vec4 mv = viewMatrix * wp;
-    vDepth = -mv.z;
-    gl_Position = projectionMatrix * mv;
-  }
-`;
-const pillarFrag = /* glsl */ `
-  uniform vec3 uBase;
-  uniform vec3 uEdge;
-  uniform vec3 uFog;
-  uniform float uNear;
-  uniform float uFar;
-  uniform float uEdgeK;
-  varying vec3 vLocal;
-  varying vec3 vSize;
-  varying vec3 vN;
-  varying float vDepth;
-  varying float vY;
-  varying float vRand;
-  void main() {
-    vec3 h = vSize * 0.5;
-    vec3 a = abs(vLocal);
-    float d;
-    if (abs(vN.x) > 0.5) d = h.z - a.z;
-    else if (abs(vN.z) > 0.5) d = h.x - a.x;
-    else d = min(h.x - a.x, h.z - a.z);
-    float edge = 1.0 - smoothstep(0.0, 0.06, d);
-    float top = 1.0 - smoothstep(0.0, 0.08, h.y - vLocal.y);
-    // panel horizontal tipis seperti lantai gedung
-    float band = step(0.9, fract(vY * 0.85 + vRand * 3.0)) * step(0.12, d) * step(0.5, abs(vN.y) < 0.5 ? 1.0 : 0.0);
-    float lift = clamp(vY / 26.0, 0.0, 1.0);
-    vec3 col = uBase * (0.45 + 0.75 * lift);
-    col += uEdge * band * 0.06;
-    col += uEdge * edge * uEdgeK * (0.35 + 0.65 * vRand) * (0.4 + 0.6 * lift);
-    col += uEdge * top * uEdgeK * 0.8;
-    float f = smoothstep(uNear, uFar, vDepth);
-    col = mix(col, uFog, f);
-    col = mix(col, uFog, (1.0 - smoothstep(0.0, 3.5, vY)) * 0.55);
-    gl_FragColor = vec4(col, 1.0);
-  }
-`;
 const groundVert = /* glsl */ `
   varying vec3 vW;
   varying float vDepth;
@@ -167,6 +112,141 @@ const flowFrag = /* glsl */ `
   }
 `;
 
+// gedung: material PBR + lampu jendela + garis tepi tipis (disuntik ke MeshStandardMaterial)
+const towerVertHead = /* glsl */ `
+  varying vec3 vLoc;
+  varying vec3 vSz;
+  varying vec3 vObjN;
+  varying vec3 vWp;
+  varying float vRnd;
+`;
+const towerVertBody = /* glsl */ `
+  vec3 sz = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+  vSz = sz;
+  vLoc = position * sz;
+  vObjN = normal;
+  vWp = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+  vRnd = fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453);
+`;
+const towerFragHead = /* glsl */ `
+  uniform vec3 uEdge;
+  uniform float uEdgeK;
+  uniform vec3 uWinWarm;
+  uniform vec3 uWinCool;
+  uniform float uWinK;
+  varying vec3 vLoc;
+  varying vec3 vSz;
+  varying vec3 vObjN;
+  varying vec3 vWp;
+  varying float vRnd;
+  float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+`;
+const towerFragBody = /* glsl */ `
+  {
+    vec3 hs = vSz * 0.5;
+    vec3 a = abs(vLoc);
+    bool side = abs(vObjN.y) < 0.5;
+    float d = abs(vObjN.x) > 0.5 ? hs.z - a.z : (abs(vObjN.z) > 0.5 ? hs.x - a.x : min(hs.x - a.x, hs.z - a.z));
+    float edge = 1.0 - smoothstep(0.0, 0.04, d);
+    float topE = 1.0 - smoothstep(0.0, 0.05, hs.y - vLoc.y);
+    totalEmissiveRadiance += uEdge * (edge * 0.22 + (side ? topE * 0.5 : edge * 0.6)) * uEdgeK;
+    if (side && vWp.y > 0.7 && d > 0.1) {
+      float u = abs(vObjN.x) > 0.5 ? vLoc.z : vLoc.x;
+      vec2 g = vec2(u / 0.4 + vRnd * 13.0 + vObjN.x * 5.0, vWp.y / 0.6);
+      vec2 id = floor(g);
+      vec2 f = fract(g);
+      float win = step(0.2, f.x) * step(f.x, 0.8) * step(0.28, f.y) * step(f.y, 0.78);
+      float lit = step(0.66 + vRnd * 0.22, h21(id + vRnd * 31.0));
+      vec3 wc = mix(uWinCool, uWinWarm, step(0.55, h21(id * 1.7 + 3.0)));
+      float b = 0.35 + 0.65 * h21(id + 9.0);
+      float px = max(fwidth(g.x), fwidth(g.y));
+      float near = 1.0 - smoothstep(0.3, 0.9, px);
+      totalEmissiveRadiance += wc * mix(0.045, win * lit * b, near) * uWinK;
+    }
+  }
+`;
+// jalan basah: pantulan kota (Reflector) dikaburkan dan diacak oleh genangan
+const wetVert = /* glsl */ `
+  uniform mat4 textureMatrix;
+  varying vec4 vUv;
+  varying vec3 vW;
+  varying float vDepth;
+  void main() {
+    vUv = textureMatrix * vec4(position, 1.0);
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vW = wp.xyz;
+    vec4 mv = viewMatrix * wp;
+    vDepth = -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const wetFrag = /* glsl */ `
+  uniform vec3 color;
+  uniform sampler2D tDiffuse;
+  uniform vec3 uFog;
+  uniform vec3 uEdge;
+  uniform float uNear;
+  uniform float uFar;
+  uniform float uCell;
+  varying vec4 vUv;
+  varying vec3 vW;
+  varying float vDepth;
+  float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float vnoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y);
+  }
+  void main() {
+    float n = vnoise(vW.xz * 0.28) * 0.65 + vnoise(vW.xz * 1.1) * 0.35;
+    float wet = smoothstep(0.42, 0.62, n);
+    vec2 st = vUv.xy / vUv.w;
+    vec2 jit = (vec2(vnoise(vW.xz * 3.0), vnoise(vW.zx * 3.0 + 7.0)) - 0.5) * mix(0.02, 0.004, wet);
+    float bl = mix(0.010, 0.0025, wet);
+    vec3 refl = texture2D(tDiffuse, st + jit).rgb * 0.4;
+    refl += texture2D(tDiffuse, st + jit + vec2(bl, 0.0)).rgb * 0.15;
+    refl += texture2D(tDiffuse, st + jit - vec2(bl, 0.0)).rgb * 0.15;
+    refl += texture2D(tDiffuse, st + jit + vec2(0.0, bl * 2.0)).rgb * 0.15;
+    refl += texture2D(tDiffuse, st + jit - vec2(0.0, bl * 2.0)).rgb * 0.15;
+    vec2 p = vW.xz / uCell;
+    vec2 g = abs(fract(p - 0.5) - 0.5) / fwidth(p);
+    float line = 1.0 - min(min(g.x, g.y), 1.0);
+    vec3 col = color * (0.55 + 0.45 * n) + refl * mix(0.28, 0.85, wet) + uEdge * line * 0.05;
+    col = mix(col, uFog, smoothstep(uNear * 0.6, uFar, vDepth));
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+// lensa: aberasi warna halus di tepi, vignette dan grain film
+const cineShader = {
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uGrain: { value: 0.03 }, uVig: { value: 0.42 }, uCA: { value: 0.0011 } },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float uTime;
+    uniform float uGrain;
+    uniform float uVig;
+    uniform float uCA;
+    varying vec2 vUv;
+    float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main() {
+      vec2 c = vUv - 0.5;
+      float r2 = dot(c, c);
+      vec2 dir = c * uCA * (1.0 + r2 * 4.0);
+      vec3 col = vec3(texture2D(tDiffuse, vUv + dir).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - dir).b);
+      col *= 1.0 - uVig * smoothstep(0.08, 0.6, r2 * 2.0);
+      col += (h(vUv * 917.0 + fract(uTime) * 37.0) - 0.5) * uGrain;
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
+};
+
 // ---------- utilitas ----------
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (a: number, b: number, v: number) => {
@@ -195,16 +275,19 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     return null;
   }
 
-  const [THREE, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all([
+  const [THREE, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }, { ShaderPass }, { Reflector }] = await Promise.all([
     import('three'),
     import('three/examples/jsm/postprocessing/EffectComposer.js'),
     import('three/examples/jsm/postprocessing/RenderPass.js'),
     import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
     import('three/examples/jsm/postprocessing/OutputPass.js'),
+    import('three/examples/jsm/postprocessing/ShaderPass.js'),
+    import('three/examples/jsm/objects/Reflector.js'),
   ]);
 
   const small = matchMedia('(max-width: 760px)').matches;
-  const lowPower = small || (navigator.hardwareConcurrency || 8) <= 4;
+  const hq = new URLSearchParams(location.search).has('hq');
+  const lowPower = !hq && (small || (navigator.hardwareConcurrency || 8) < 4);
 
   // ---------- renderer ----------
   let renderer: T.WebGLRenderer;
@@ -217,7 +300,7 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   let dpr = Math.min(window.devicePixelRatio || 1, lowPower ? 1.5 : 2);
   renderer.setPixelRatio(dpr);
   renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMappingExposure = 1.12;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
@@ -265,6 +348,46 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   sky.renderOrder = -1;
   scene.add(sky);
 
+  // ---------- lingkungan malam (pantulan kaca gedung) ----------
+  {
+    const env = new THREE.Scene();
+    env.add(
+      new THREE.Mesh(
+        new THREE.SphereGeometry(50, 32, 16),
+        new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `varying vec3 vP; void main(){
+            float y = vP.y;
+            vec3 col = mix(vec3(0.05, 0.08, 0.18), vec3(0.004, 0.007, 0.018), smoothstep(0.0, 0.6, y));
+            col = mix(col, vec3(0.01, 0.012, 0.02), smoothstep(0.0, -0.25, y));
+            col += vec3(0.3, 0.5, 1.0) * exp(-pow(y * 10.0, 2.0)) * 0.5;
+            gl_FragColor = vec4(col, 1.0); }`,
+        }),
+      ),
+    );
+    // papan cahaya kota di kejauhan supaya kaca punya kilau
+    const er = rng(5);
+    for (let i = 0; i < 26; i++) {
+      const a = er() * Math.PI * 2;
+      const pal = ['#5b9bff', '#1fc77e', '#ffffff', '#ffb36b'][Math.floor(er() * 4)];
+      const pm = new THREE.Mesh(
+        new THREE.PlaneGeometry(2 + er() * 6, 0.6 + er() * 3),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(pal).multiplyScalar(1.5 + er() * 3), side: THREE.DoubleSide }),
+      );
+      pm.position.set(Math.cos(a) * 40, 1 + er() * 12, Math.sin(a) * 40);
+      pm.lookAt(0, pm.position.y, 0);
+      env.add(pm);
+    }
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(env, 0.035).texture;
+    pmrem.dispose();
+  }
+  const moon = new THREE.DirectionalLight('#9fb6ff', 0.7);
+  moon.position.set(-30, 50, 25);
+  const hemi = new THREE.HemisphereLight('#2a3d6b', '#04060b', 0.6);
+  scene.add(moon, hemi);
+
   // ---------- data ----------
   const series = buildSeries();
   const SY = 0.75; // skala harga -> tinggi
@@ -274,7 +397,23 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
 
   // ---------- kota ----------
   const box = new THREE.BoxGeometry(1, 1, 1);
-  const pillarMat = new THREE.ShaderMaterial({ vertexShader: pillarVert, fragmentShader: pillarFrag, uniforms: shared });
+  const towerU = {
+    uEdge: shared.uEdge,
+    uEdgeK: shared.uEdgeK,
+    uWinWarm: { value: new THREE.Color('#ffcf94').multiplyScalar(1.6) },
+    uWinCool: { value: new THREE.Color('#a9ccff').multiplyScalar(1.4) },
+    uWinK: { value: 1 },
+  };
+  const pillarMat = new THREE.MeshStandardMaterial({ color: '#141c2e', roughness: 0.28, metalness: 0.82, envMapIntensity: 1.1 });
+  pillarMat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, towerU);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\n' + towerVertHead)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + towerVertBody);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + towerFragHead)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + towerFragBody);
+  };
   const bodyMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const r = rng(29);
 
@@ -338,17 +477,46 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   scene.add(pillars, bodies, wicks);
 
   // ---------- tanah ----------
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(260, 420),
-    new THREE.ShaderMaterial({
-      vertexShader: groundVert,
-      fragmentShader: groundFrag,
-      uniforms: { ...shared, uCell: { value: cell } },
-    }),
+  // desktop: jalan basah yang memantulkan kota; HP: tanah biasa (lebih ringan)
+  const groundGeo = new THREE.PlaneGeometry(260, 420);
+  let wetU: Record<string, T.IUniform> | null = null;
+  let wet: T.Mesh | null = null;
+  if (!lowPower) {
+    const refl = new Reflector(groundGeo, {
+      clipBias: 0.003,
+      textureWidth: 1024,
+      textureHeight: 1024,
+      color: 0x0a0f1a,
+      shader: {
+        name: 'WetStreet',
+        uniforms: {
+          color: { value: null },
+          tDiffuse: { value: null },
+          textureMatrix: { value: null },
+          uFog: { value: new THREE.Color() },
+          uEdge: { value: new THREE.Color() },
+          uNear: { value: FOG_NEAR },
+          uFar: { value: FOG_FAR },
+          uCell: { value: cell },
+        },
+        vertexShader: wetVert,
+        fragmentShader: wetFrag,
+      },
+    });
+    wetU = (refl.material as T.ShaderMaterial).uniforms;
+    wet = refl;
+  }
+  // tanah biasa: dipakai di HP, atau menggantikan jalan basah kalau perangkat ternyata berat
+  const plain = new THREE.Mesh(
+    groundGeo,
+    new THREE.ShaderMaterial({ vertexShader: groundVert, fragmentShader: groundFrag, uniforms: { ...shared, uCell: { value: cell } } }),
   );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(0, 0, Zi(N / 2));
-  scene.add(ground);
+  plain.visible = !wet;
+  for (const g of wet ? [wet, plain] : [plain]) {
+    g.rotation.x = -Math.PI / 2;
+    g.position.set(0, 0, Zi(N / 2));
+    scene.add(g);
+  }
 
   // ---------- garis harga ----------
   const pts = series.map((k, i) => new THREE.Vector3(0, Y(k.c) + 0.02, Zi(i)));
@@ -402,11 +570,20 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   scene.add(dust);
 
   // ---------- post ----------
-  const composer = new EffectComposer(renderer);
+  const composer = new EffectComposer(
+    renderer,
+    new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: lowPower ? 0 : 4 }),
+  );
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), small ? 0.5 : 0.6, 0.4, 0.82);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
+  const cine = new ShaderPass(cineShader);
+  if (small) cine.uniforms.uCA.value = 0.0006;
+  composer.addPass(cine);
+  const heat = new THREE.PointLight('#ff3a48', 0, 80, 1.4);
+  heat.position.set(0, Y(series[PEAK].h) + 4, Zi(PEAK));
+  scene.add(heat);
   let useBloom = true;
 
   function resize() {
@@ -488,6 +665,14 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     shared.uFog.value.copy(C.fogCalm).lerp(C.fogHot, hot).lerp(C.fogCold, cold * 0.8);
     shared.uEdgeK.value = 1.3 + hot * 0.9 - cold * 0.5;
     fog.color.copy(shared.uFog.value);
+    heat.intensity = hot * 900;
+    hemi.color.set('#2a3d6b').lerp(C.edgeHot, hot * 0.5);
+    towerU.uWinK.value = 1 - cold * 0.45;
+    if (wetU) {
+      (wetU.uFog.value as T.Color).copy(shared.uFog.value);
+      (wetU.uEdge.value as T.Color).copy(shared.uEdge.value);
+    }
+    cine.uniforms.uTime.value = time;
     flowMat.uniforms.uColor.value.copy(C.line).lerp(C.edgeHot, hot);
     lineMat.color.copy(C.line).lerp(C.edgeHot, hot * 0.8).multiplyScalar(2.2 - cold * 1.2);
 
@@ -525,8 +710,8 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
       el.style.transform = `translate3d(${((tmpV.x * 0.5 + 0.5) * w).toFixed(1)}px, ${((-tmpV.y * 0.5 + 0.5) * h).toFixed(1)}px, 0) translate(-50%, ${i === 0 ? '-120%' : '20%'})`;
     });
 
-    if (useBloom) composer.render(dt);
-    else renderer.render(scene, camera);
+    bloom.enabled = useBloom;
+    composer.render(dt);
   }
 
   // ---------- scroll ----------
@@ -553,7 +738,11 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     samples++;
     if (dt > 0.028) slow++;
     if (samples === 90) {
-      if (slow > 45 && useBloom) useBloom = false;
+      // berat: matikan pantulan jalan dulu, lalu bloom, lalu turunkan resolusi
+      if (slow > 45 && wet?.visible) {
+        wet.visible = false;
+        plain.visible = true;
+      } else if (slow > 45 && useBloom) useBloom = false;
       else if (slow > 45 && dpr > 1) {
         dpr = 1;
         resize();
