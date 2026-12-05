@@ -1,4 +1,4 @@
-// Perjalanan 3D (prototype): kamera terbang menyusuri "kota candlestick" mengikuti scroll.
+// Perjalanan 3D (prototype): kamera terbang di atas jalan raya kota malam, mengikuti hologram chart harga.
 // Data harga di sini ILUSTRASI (dibuat dari seed tetap), bukan data market asli.
 import type * as T from 'three';
 
@@ -39,86 +39,146 @@ function buildSeries(): Candle[] {
   });
 }
 
-// ---------- shader ----------
-const groundVert = /* glsl */ `
-  varying vec3 vW;
-  varying float vDepth;
-  void main() {
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vW = wp.xyz;
-    vec4 mv = viewMatrix * wp;
-    vDepth = -mv.z;
-    gl_Position = projectionMatrix * mv;
+// ---------- GLSL bersama ----------
+const noiseGlsl = /* glsl */ `
+  float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float h31(vec3 p) {
+    p = fract(p * 0.3183099 + 0.1);
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
   }
-`;
-const groundFrag = /* glsl */ `
-  uniform vec3 uBase;
-  uniform vec3 uEdge;
-  uniform vec3 uFog;
-  uniform float uNear;
-  uniform float uFar;
-  uniform float uCell;
-  varying vec3 vW;
-  varying float vDepth;
-  void main() {
-    vec2 p = vW.xz / uCell;
-    vec2 g = abs(fract(p - 0.5) - 0.5) / fwidth(p);
-    float line = 1.0 - min(min(g.x, g.y), 1.0);
-    vec3 col = uBase * 0.35 + uEdge * line * 0.22;
-    col = mix(col, uFog, smoothstep(uNear * 0.6, uFar, vDepth));
-    gl_FragColor = vec4(col, 1.0);
+  float n2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y);
   }
-`;
-const skyVert = /* glsl */ `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = vec4(position.xy, 0.9999, 1.0);
+  float n3(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(mix(h31(i), h31(i + vec3(1, 0, 0)), f.x), mix(h31(i + vec3(0, 1, 0)), h31(i + vec3(1, 1, 0)), f.x), f.y),
+      mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), f.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), f.x), f.y),
+      f.z);
   }
-`;
-const skyFrag = /* glsl */ `
-  uniform vec3 uFog;
-  uniform vec3 uTop;
-  uniform vec3 uGlow;
-  varying vec2 vUv;
-  void main() {
-    float y = vUv.y;
-    vec3 col = mix(uFog, uTop, smoothstep(0.42, 1.0, y));
-    col = mix(uFog, col, smoothstep(0.3, 0.46, y));
-    col += uGlow * exp(-pow((y - 0.5) * 5.0, 2.0)) * 0.35;
-    gl_FragColor = vec4(col, 1.0);
-  }
-`;
-const flowVert = /* glsl */ `
-  attribute float aSize;
-  uniform float uPx;
-  varying float vA;
-  void main() {
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    vA = aSize;
-    gl_PointSize = aSize * uPx / -mv.z;
-    gl_Position = projectionMatrix * mv;
-  }
-`;
-const flowFrag = /* glsl */ `
-  uniform vec3 uColor;
-  uniform float uOpacity;
-  varying float vA;
-  void main() {
-    vec2 c = gl_PointCoord - 0.5;
-    float d = length(c);
-    float a = smoothstep(0.5, 0.0, d);
-    gl_FragColor = vec4(uColor * (1.0 + a), a * uOpacity);
+  float fbm(vec3 p) {
+    float s = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 5; i++) {
+      s += a * n3(p);
+      p *= 2.03;
+      a *= 0.5;
+    }
+    return s;
   }
 `;
 
-// gedung: material PBR + lampu jendela + garis tepi tipis (disuntik ke MeshStandardMaterial)
+// ---------- langit malam: atmosfer, bintang, bima sakti, bulan, awan ----------
+const skyVert = /* glsl */ `
+  varying vec3 vDir;
+  void main() {
+    vDir = position;
+    vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position = p.xyww;
+  }
+`;
+const skyFrag = /* glsl */ `
+  uniform vec3 uMoonDir;
+  uniform float uTime;
+  uniform float uHot;
+  uniform float uCold;
+  uniform float uStars;
+  varying vec3 vDir;
+  ${noiseGlsl}
+  float starLayer(vec3 d, float scale, float th, out vec3 tint) {
+    vec3 p = d * scale;
+    vec3 id = floor(p);
+    vec3 f = fract(p) - 0.5;
+    float h = h31(id);
+    tint = vec3(1.0);
+    if (h < th) return 0.0;
+    vec3 o = (vec3(h31(id + 11.0), h31(id + 23.0), h31(id + 37.0)) - 0.5) * 0.55;
+    float px = max(max(fwidth(p.x), fwidth(p.y)), fwidth(p.z));
+    float s = smoothstep(px * 1.4, 0.0, length(f - o));
+    float k = h31(id + 5.0);
+    tint = mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.86, 0.7), k);
+    float tw = 0.7 + 0.3 * sin(uTime * (1.3 + h * 3.0) + h * 40.0);
+    return s * pow((h - th) / (1.0 - th), 1.6) * tw;
+  }
+  void main() {
+    vec3 d = normalize(vDir);
+    float up = max(d.y, 0.0);
+    // atmosfer + polusi cahaya kota di cakrawala
+    vec3 zen = vec3(0.0035, 0.006, 0.016);
+    vec3 hor = vec3(0.026, 0.034, 0.058);
+    vec3 col = mix(hor, zen, pow(smoothstep(0.0, 0.75, up), 0.55));
+    col += vec3(0.34, 0.21, 0.12) * exp(-up * 11.0) * 0.12;
+    col += vec3(0.12, 0.16, 0.3) * exp(-up * 4.0) * 0.05;
+    // bima sakti tipis
+    vec3 bn = normalize(vec3(0.35, 0.82, 0.45));
+    float band = exp(-pow(dot(d, bn) * 3.4, 2.0));
+    float mw = band * smoothstep(0.35, 0.8, fbm(d * 4.0)) * (0.55 + 0.45 * fbm(d * 11.0));
+    col += vec3(0.07, 0.075, 0.1) * mw * 0.55 * smoothstep(0.05, 0.4, up) * uStars;
+    // bintang
+    vec3 t1;
+    vec3 t2;
+    float s1 = starLayer(d, 210.0, 0.982, t1);
+    float s2 = starLayer(d, 520.0, 0.955, t2);
+    float vis = smoothstep(0.02, 0.32, up) * uStars;
+    // bulan
+    float md = acos(clamp(dot(d, uMoonDir), -1.0, 1.0));
+    float halo = exp(-md * 16.0) * 0.1 + exp(-md * 4.5) * 0.025;
+    vis *= 1.0 - exp(-md * 7.0) * 0.9;
+    col += (t1 * s1 * 2.4 + t2 * s2 * 0.9) * vis;
+    const float R = 0.042;
+    if (md < R * 1.02) {
+      vec3 a1 = normalize(cross(uMoonDir, vec3(0.0, 1.0, 0.0)));
+      vec3 a2 = cross(a1, uMoonDir);
+      vec2 q = vec2(dot(d, a1), dot(d, a2)) / R;
+      float z = sqrt(max(0.0, 1.0 - dot(q, q)));
+      vec3 nrm = vec3(q, z);
+      vec3 sunL = normalize(vec3(0.62, 0.28, 0.73));
+      float lam = smoothstep(-0.05, 0.25, dot(nrm, sunL));
+      float mare = smoothstep(0.42, 0.62, fbm(vec3(q * 1.6, 3.0)));
+      float crat = fbm(vec3(q * 7.0, 7.0));
+      float pits = smoothstep(0.62, 0.7, n3(vec3(q * 18.0, 1.0))) * 0.25;
+      vec3 alb = vec3(0.86, 0.85, 0.82) * (1.0 - mare * 0.38) * (0.82 + 0.34 * crat) * (1.0 - pits);
+      float limb = 0.55 + 0.45 * pow(z, 0.5);
+      vec3 moon = alb * (lam * 3.4 * limb + 0.025);
+      float aa = fwidth(md) * 1.5;
+      col = mix(col, moon, smoothstep(R + aa, R - aa, md));
+    }
+    col += vec3(0.62, 0.72, 0.95) * halo;
+    // awan tipis yang tersinari bulan
+    if (d.y > 0.0) {
+      vec2 cp = d.xz / (d.y + 0.14) * 1.2 + vec2(uTime * 0.005, uTime * 0.002);
+      float c = fbm(vec3(cp, 1.7));
+      c = smoothstep(0.52, 0.86, c) * smoothstep(0.015, 0.22, d.y) * 0.6;
+      vec3 cc = vec3(0.028, 0.032, 0.046) + vec3(0.42, 0.45, 0.52) * exp(-md * 3.0) * 0.5 + vec3(0.16, 0.1, 0.06) * exp(-d.y * 7.0) * 0.45;
+      col = mix(col, cc, c);
+    }
+    // suasana bab 02: langit memerah saat FOMO, lalu dingin setelah jatuh
+    vec3 red = col * vec3(2.3, 0.42, 0.48) + vec3(0.11, 0.004, 0.012) * exp(-up * 4.5);
+    col = mix(col, red, uHot * 0.55);
+    float lum = dot(col, vec3(0.3, 0.59, 0.11));
+    col = mix(col, vec3(lum) * vec3(0.85, 0.92, 1.1), uCold * 0.6);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+// ---------- fasad gedung: disuntik ke MeshStandardMaterial ----------
 const towerVertHead = /* glsl */ `
+  attribute float aKind;
+  attribute float aSeed;
+  attribute float aLit;
   varying vec3 vLoc;
   varying vec3 vSz;
   varying vec3 vObjN;
   varying vec3 vWp;
-  varying float vRnd;
+  varying float vKind;
+  varying float vSeed;
+  varying float vLit;
 `;
 const towerVertBody = /* glsl */ `
   vec3 sz = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
@@ -126,47 +186,77 @@ const towerVertBody = /* glsl */ `
   vLoc = position * sz;
   vObjN = normal;
   vWp = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
-  vRnd = fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453);
+  vKind = aKind;
+  vSeed = aSeed;
+  vLit = aLit;
 `;
 const towerFragHead = /* glsl */ `
-  uniform vec3 uEdge;
-  uniform float uEdgeK;
-  uniform vec3 uWinWarm;
-  uniform vec3 uWinCool;
   uniform float uWinK;
   varying vec3 vLoc;
   varying vec3 vSz;
   varying vec3 vObjN;
   varying vec3 vWp;
-  varying float vRnd;
-  float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-`;
-const towerFragBody = /* glsl */ `
-  {
+  varying float vKind;
+  varying float vSeed;
+  varying float vLit;
+  float th21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float fGlass = 0.0;
+  vec3 fEmis = vec3(0.0);
+  vec3 fAlb = vec3(0.2);
+  // 0 = kaca, 1 = beton jendela berlubang, 2 = kantor jendela memanjang, 3 = unit atap / antena / tiang
+  void facade() {
     vec3 hs = vSz * 0.5;
-    vec3 a = abs(vLoc);
     bool side = abs(vObjN.y) < 0.5;
-    float d = abs(vObjN.x) > 0.5 ? hs.z - a.z : (abs(vObjN.z) > 0.5 ? hs.x - a.x : min(hs.x - a.x, hs.z - a.z));
-    float edge = 1.0 - smoothstep(0.0, 0.04, d);
-    float topE = 1.0 - smoothstep(0.0, 0.05, hs.y - vLoc.y);
-    totalEmissiveRadiance += uEdge * (edge * 0.22 + (side ? topE * 0.5 : edge * 0.6)) * uEdgeK;
-    if (side && vWp.y > 0.7 && d > 0.1) {
-      float u = abs(vObjN.x) > 0.5 ? vLoc.z : vLoc.x;
-      vec2 g = vec2(u / 0.4 + vRnd * 13.0 + vObjN.x * 5.0, vWp.y / 0.6);
-      vec2 id = floor(g);
-      vec2 f = fract(g);
-      float win = step(0.2, f.x) * step(f.x, 0.8) * step(0.28, f.y) * step(f.y, 0.78);
-      float lit = step(0.66 + vRnd * 0.22, h21(id + vRnd * 31.0));
-      vec3 wc = mix(uWinCool, uWinWarm, step(0.55, h21(id * 1.7 + 3.0)));
-      float b = 0.35 + 0.65 * h21(id + 9.0);
-      float px = max(fwidth(g.x), fwidth(g.y));
-      float near = 1.0 - smoothstep(0.3, 0.9, px);
-      totalEmissiveRadiance += wc * mix(0.045, win * lit * b, near) * uWinK;
+    float tone = 0.06 + 0.08 * vSeed;
+    vec3 concrete = vec3(tone, tone * 0.97, tone * 0.92);
+    float ao = mix(0.3, 1.0, smoothstep(0.0, 6.0, vWp.y));
+    if (vKind > 2.5 || !side) {
+      fAlb = concrete * (side ? 0.6 : 0.45) * ao;
+      return;
     }
+    bool xf = abs(vObjN.x) > 0.5;
+    float faceW = xf ? vSz.z : vSz.x;
+    float u = (xf ? vLoc.z : vLoc.x) + faceW * 0.5;
+    float yb = vLoc.y + hs.y;
+    float colW = vKind < 0.5 ? 0.42 : (vKind < 1.5 ? 0.62 : 1.15);
+    float flH = vKind < 0.5 ? 0.5 : 0.58;
+    float cols = max(1.0, floor(faceW / colW));
+    vec2 g = vec2(u / faceW * cols, yb / flH);
+    vec2 id = floor(g);
+    vec2 f = fract(g);
+    vec2 fw = fwidth(g) * 1.2 + 0.001;
+    float m;
+    if (vKind < 0.5) {
+      m = smoothstep(0.05, 0.05 + fw.x, f.x) * smoothstep(0.95, 0.95 - fw.x, f.x) * smoothstep(0.1, 0.1 + fw.y, f.y) * smoothstep(0.97, 0.97 - fw.y, f.y);
+    } else if (vKind < 1.5) {
+      m = smoothstep(0.24, 0.24 + fw.x, f.x) * smoothstep(0.76, 0.76 - fw.x, f.x) * smoothstep(0.28, 0.28 + fw.y, f.y) * smoothstep(0.84, 0.84 - fw.y, f.y);
+    } else {
+      m = smoothstep(0.03, 0.03 + fw.x, f.x) * smoothstep(0.97, 0.97 - fw.x, f.x) * smoothstep(0.34, 0.34 + fw.y, f.y) * smoothstep(0.88, 0.88 - fw.y, f.y);
+    }
+    m *= smoothstep(0.0, 0.1, min(u, faceW - u));
+    float px = max(fwidth(g.x), fwidth(g.y));
+    float near = 1.0 - smoothstep(0.45, 1.0, px);
+    float glassAvg = vKind < 0.5 ? 0.82 : (vKind < 1.5 ? 0.27 : 0.52);
+    float gm = mix(glassAvg, m, near);
+    fGlass = gm;
+    vec3 frame = vKind < 0.5 ? vec3(0.045, 0.05, 0.058) : concrete;
+    fAlb = mix(frame, vec3(0.01, 0.013, 0.018), gm) * ao;
+    // lampu ruangan
+    float lit = step(th21(id + vSeed * 57.0), vLit) * step(0.95, yb);
+    float temp = th21(id * 1.31 + vSeed * 9.0);
+    vec3 wc = temp < 0.45 ? vec3(1.0, 0.72, 0.44) : (temp < 0.82 ? vec3(1.0, 0.9, 0.78) : vec3(0.78, 0.88, 1.0));
+    float blinds = mix(1.0, 0.5 + 0.5 * step(0.5, fract(f.y * 9.0)), step(0.72, th21(id + 3.3)));
+    float inner = mix(0.7, 1.15, f.y) * (0.4 + 0.6 * th21(id + 7.7)) * blinds;
+    vec3 nearE = wc * inner * lit * m;
+    vec3 farE = vec3(1.0, 0.86, 0.68) * vLit * glassAvg * 0.32;
+    fEmis = mix(farE, nearE, near) * 1.05 * uWinK;
+    float shop = step(yb, 0.95) * (1.0 - step(0.5, vKind) * step(vKind, 1.5));
+    fEmis += vec3(1.0, 0.82, 0.58) * shop * m * 1.3;
   }
 `;
-// jalan basah: pantulan kota (Reflector) dikaburkan dan diacak oleh genangan
-const wetVert = /* glsl */ `
+
+// ---------- jalan raya: aspal basah, marka, genangan cahaya lampu jalan ----------
+const roadVertRefl = /* glsl */ `
   uniform mat4 textureMatrix;
   varying vec4 vUv;
   varying vec3 vW;
@@ -180,46 +270,121 @@ const wetVert = /* glsl */ `
     gl_Position = projectionMatrix * mv;
   }
 `;
-const wetFrag = /* glsl */ `
-  uniform vec3 color;
-  uniform sampler2D tDiffuse;
-  uniform vec3 uFog;
-  uniform vec3 uEdge;
-  uniform float uNear;
-  uniform float uFar;
-  uniform float uCell;
-  varying vec4 vUv;
+const roadVertPlain = /* glsl */ `
   varying vec3 vW;
   varying float vDepth;
-  float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float vnoise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y);
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vW = wp.xyz;
+    vec4 mv = viewMatrix * wp;
+    vDepth = -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const roadFrag = /* glsl */ `
+  uniform vec3 uFog;
+  uniform float uNear;
+  uniform float uFar;
+  #ifdef HAS_REFL
+  uniform vec3 color;
+  uniform sampler2D tDiffuse;
+  varying vec4 vUv;
+  #endif
+  varying vec3 vW;
+  varying float vDepth;
+  ${noiseGlsl}
+  float stripe(float v, float w) {
+    float fw = fwidth(v);
+    return 1.0 - smoothstep(w - fw, w + fw, abs(v));
   }
   void main() {
-    float n = vnoise(vW.xz * 0.28) * 0.65 + vnoise(vW.xz * 1.1) * 0.35;
-    float wet = smoothstep(0.42, 0.62, n);
+    float ax = abs(vW.x);
+    float road = 1.0 - step(6.0, ax);
+    float walk = step(6.0, ax) * (1.0 - step(8.0, ax));
+    float n = n2(vW.xz * 0.28) * 0.65 + n2(vW.xz * 1.1) * 0.35;
+    float wet = road > 0.5 ? smoothstep(0.36, 0.6, n) : smoothstep(0.55, 0.72, n) * 0.5;
+    vec3 base = road > 0.5 ? vec3(0.016, 0.017, 0.02) : (walk > 0.5 ? vec3(0.05, 0.05, 0.052) : vec3(0.026, 0.026, 0.03));
+    base *= 0.7 + 0.6 * n2(vW.xz * 7.0);
+    float dash = step(0.45, fract(vW.z / 3.2));
+    base += vec3(0.42) * stripe(ax - 2.9, 0.06) * dash * road * 0.5;
+    base += vec3(0.42) * stripe(ax - 5.75, 0.05) * 0.4;
+    base += vec3(0.55, 0.42, 0.1) * stripe(ax - 0.12, 0.04) * 0.45;
+    base += vec3(0.07) * stripe(ax - 6.0, 0.05);
+    // genangan cahaya lampu jalan (tiang di x = +-6.6, tiap 14 unit)
+    float zl = mod(vW.z, 14.0) - 7.0;
+    float pool = exp(-zl * zl / 9.0) * exp(-pow(ax - 6.0, 2.0) / 7.0);
+    vec3 col = base + vec3(1.0, 0.6, 0.28) * pool * (0.05 + 0.16 * wet);
+    #ifdef HAS_REFL
     vec2 st = vUv.xy / vUv.w;
-    vec2 jit = (vec2(vnoise(vW.xz * 3.0), vnoise(vW.zx * 3.0 + 7.0)) - 0.5) * mix(0.02, 0.004, wet);
-    float bl = mix(0.010, 0.0025, wet);
+    vec2 jit = (vec2(n2(vW.xz * 3.0), n2(vW.zx * 3.0 + 7.0)) - 0.5) * mix(0.02, 0.003, wet);
+    float bl = mix(0.009, 0.002, wet);
     vec3 refl = texture2D(tDiffuse, st + jit).rgb * 0.4;
     refl += texture2D(tDiffuse, st + jit + vec2(bl, 0.0)).rgb * 0.15;
     refl += texture2D(tDiffuse, st + jit - vec2(bl, 0.0)).rgb * 0.15;
     refl += texture2D(tDiffuse, st + jit + vec2(0.0, bl * 2.0)).rgb * 0.15;
     refl += texture2D(tDiffuse, st + jit - vec2(0.0, bl * 2.0)).rgb * 0.15;
-    vec2 p = vW.xz / uCell;
-    vec2 g = abs(fract(p - 0.5) - 0.5) / fwidth(p);
-    float line = 1.0 - min(min(g.x, g.y), 1.0);
-    vec3 col = color * (0.55 + 0.45 * n) + refl * mix(0.28, 0.85, wet) + uEdge * line * 0.05;
+    col += refl * mix(0.16, 0.8, wet);
+    #endif
     col = mix(col, uFog, smoothstep(uNear * 0.6, uFar, vDepth));
     gl_FragColor = vec4(col, 1.0);
   }
 `;
-// lensa: aberasi warna halus di tepi, vignette dan grain film
+
+// ---------- hologram: area di bawah garis harga ----------
+const areaVert = /* glsl */ `
+  attribute float aDepth;
+  varying float vD;
+  varying float vY;
+  varying float vF;
+  void main() {
+    vD = aDepth;
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vY = wp.y;
+    vec4 mv = viewMatrix * wp;
+    vF = 1.0 - smoothstep(18.0, 70.0, -mv.z);
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const areaFrag = /* glsl */ `
+  uniform vec3 uColor;
+  varying float vD;
+  varying float vY;
+  varying float vF;
+  void main() {
+    float a = exp(-vD / 2.4) * 0.22 * vF;
+    a *= 0.82 + 0.18 * step(0.5, fract(vY * 3.0));
+    gl_FragColor = vec4(uColor * a, a);
+  }
+`;
+
+// ---------- titik bercahaya (partikel data, lampu jalan, lampu antena) ----------
+const dotVert = /* glsl */ `
+  attribute float aSize;
+  attribute vec3 aColor;
+  attribute float aBlink;
+  uniform float uPx;
+  uniform float uTime;
+  varying vec3 vC;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    float on = aBlink < 0.0 ? 1.0 : step(0.55, fract(uTime * 0.6 + aBlink));
+    vC = aColor * on;
+    gl_PointSize = aSize * uPx / -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const dotFrag = /* glsl */ `
+  varying vec3 vC;
+  void main() {
+    float d = length(gl_PointCoord - 0.5);
+    float a = smoothstep(0.5, 0.0, d);
+    gl_FragColor = vec4(vC * a * a, a);
+  }
+`;
+
+// ---------- lensa: aberasi warna halus di tepi, vignette, grain film ----------
 const cineShader = {
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uGrain: { value: 0.03 }, uVig: { value: 0.42 }, uCA: { value: 0.0011 } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uGrain: { value: 0.028 }, uVig: { value: 0.45 }, uCA: { value: 0.0009 } },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
     void main() {
@@ -267,10 +432,11 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   const bar = root.querySelector<HTMLElement>('[data-j-bar]');
   const hint = root.querySelector<HTMLElement>('[data-j-hint]');
   const tags = [...root.querySelectorAll<HTMLElement>('[data-j-tag]')];
-  const capture = new URLSearchParams(location.search).has('capture');
+  const params = new URLSearchParams(location.search);
+  const capture = params.has('capture');
 
   const probe = document.createElement('canvas');
-  if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) {
+  if (!probe.getContext('webgl2')) {
     root.classList.add('j-nogl');
     return null;
   }
@@ -286,288 +452,377 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   ]);
 
   const small = matchMedia('(max-width: 760px)').matches;
-  const hq = new URLSearchParams(location.search).has('hq');
-  const lowPower = !hq && (small || (navigator.hardwareConcurrency || 8) < 4);
+  const lowPower = !params.has('hq') && (small || (navigator.hardwareConcurrency || 8) < 4);
 
   // ---------- renderer ----------
   let renderer: T.WebGLRenderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowPower, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   } catch {
     root.classList.add('j-nogl');
     return null;
   }
   let dpr = Math.min(window.devicePixelRatio || 1, lowPower ? 1.5 : 2);
   renderer.setPixelRatio(dpr);
-  renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.25;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(small ? 68 : 52, 1, 0.1, 260);
+  const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 320);
 
-  // ---------- warna ----------
+  // ---------- suasana ----------
+  const lin = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b);
   const C = {
-    fogCalm: new THREE.Color('#050b17'),
-    fogHot: new THREE.Color('#1a0609'),
-    fogCold: new THREE.Color('#04070d'),
-    topCalm: new THREE.Color('#010205'),
-    edgeCalm: new THREE.Color('#3f7dff'),
-    edgeHot: new THREE.Color('#ff4655'),
-    edgeCold: new THREE.Color('#5b6f99'),
-    base: new THREE.Color('#0d1730'),
+    fogCalm: lin(0.03, 0.034, 0.052),
+    fogHot: lin(0.05, 0.014, 0.02),
+    fogCold: lin(0.022, 0.026, 0.036),
     up: new THREE.Color('#1fc77e'),
     down: new THREE.Color('#f2555f'),
-    line: new THREE.Color('#9cc2ff'),
+    holo: new THREE.Color('#8fd3ff'),
+    hot: new THREE.Color('#ff4655'),
   };
-  const FOG_NEAR = 18;
-  const FOG_FAR = small ? 80 : 105;
+  const FOG_NEAR = 22;
+  const FOG_FAR = small ? 120 : 165;
   scene.fog = new THREE.Fog(C.fogCalm.clone(), FOG_NEAR, FOG_FAR);
-
-  const shared = {
-    uBase: { value: C.base.clone() },
-    uEdge: { value: C.edgeCalm.clone() },
-    uFog: { value: C.fogCalm.clone() },
-    uNear: { value: FOG_NEAR },
-    uFar: { value: FOG_FAR },
-    uEdgeK: { value: 1.3 },
-  };
+  const moonDir = new THREE.Vector3(-0.42, 0.21, -1).normalize();
 
   // ---------- langit ----------
+  const skyU = {
+    uMoonDir: { value: moonDir },
+    uTime: { value: 0 },
+    uHot: { value: 0 },
+    uCold: { value: 0 },
+    uStars: { value: 1 },
+  };
   const sky = new THREE.Mesh(
-    new THREE.PlaneGeometry(2, 2),
+    new THREE.SphereGeometry(100, 48, 24),
     new THREE.ShaderMaterial({
       vertexShader: skyVert,
       fragmentShader: skyFrag,
-      uniforms: { uFog: shared.uFog, uTop: { value: C.topCalm }, uGlow: shared.uEdge },
+      uniforms: skyU,
+      side: THREE.BackSide,
       depthWrite: false,
-      depthTest: false,
+      fog: false,
     }),
   );
   sky.frustumCulled = false;
   sky.renderOrder = -1;
   scene.add(sky);
 
-  // ---------- lingkungan malam (pantulan kaca gedung) ----------
+  // pantulan lingkungan: langit malam + bulan + cahaya kota di kejauhan
   {
     const env = new THREE.Scene();
     env.add(
       new THREE.Mesh(
         new THREE.SphereGeometry(50, 32, 16),
         new THREE.ShaderMaterial({
+          vertexShader: skyVert,
+          fragmentShader: skyFrag,
+          uniforms: { uMoonDir: { value: moonDir }, uTime: { value: 0 }, uHot: { value: 0 }, uCold: { value: 0 }, uStars: { value: 0 } },
           side: THREE.BackSide,
-          vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-          fragmentShader: `varying vec3 vP; void main(){
-            float y = vP.y;
-            vec3 col = mix(vec3(0.05, 0.08, 0.18), vec3(0.004, 0.007, 0.018), smoothstep(0.0, 0.6, y));
-            col = mix(col, vec3(0.01, 0.012, 0.02), smoothstep(0.0, -0.25, y));
-            col += vec3(0.3, 0.5, 1.0) * exp(-pow(y * 10.0, 2.0)) * 0.5;
-            gl_FragColor = vec4(col, 1.0); }`,
+          depthWrite: false,
         }),
       ),
     );
-    // papan cahaya kota di kejauhan supaya kaca punya kilau
     const er = rng(5);
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 70; i++) {
       const a = er() * Math.PI * 2;
-      const pal = ['#5b9bff', '#1fc77e', '#ffffff', '#ffb36b'][Math.floor(er() * 4)];
+      const warm = er() < 0.6;
       const pm = new THREE.Mesh(
-        new THREE.PlaneGeometry(2 + er() * 6, 0.6 + er() * 3),
-        new THREE.MeshBasicMaterial({ color: new THREE.Color(pal).multiplyScalar(1.5 + er() * 3), side: THREE.DoubleSide }),
+        new THREE.PlaneGeometry(0.6 + er() * 2.5, 0.3 + er() * 1.2),
+        new THREE.MeshBasicMaterial({
+          color: (warm ? lin(1, 0.7, 0.42) : lin(0.75, 0.86, 1)).multiplyScalar(0.6 + er() * 1.6),
+          side: THREE.DoubleSide,
+        }),
       );
-      pm.position.set(Math.cos(a) * 40, 1 + er() * 12, Math.sin(a) * 40);
+      pm.position.set(Math.cos(a) * 40, -1 + er() * 9, Math.sin(a) * 40);
       pm.lookAt(0, pm.position.y, 0);
       env.add(pm);
     }
     const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(env, 0.035).texture;
+    scene.environment = pmrem.fromScene(env, 0.02).texture;
     pmrem.dispose();
   }
-  const moon = new THREE.DirectionalLight('#9fb6ff', 0.7);
-  moon.position.set(-30, 50, 25);
-  const hemi = new THREE.HemisphereLight('#2a3d6b', '#04060b', 0.6);
-  scene.add(moon, hemi);
+  const moon = new THREE.DirectionalLight(lin(0.62, 0.7, 0.95), 1.1);
+  moon.position.copy(moonDir).multiplyScalar(100);
+  const hemi = new THREE.HemisphereLight(lin(0.1, 0.13, 0.22), lin(0.02, 0.015, 0.012), 0.8);
+  scene.add(moon, moon.target, hemi);
 
   // ---------- data ----------
   const series = buildSeries();
-  const SY = 0.75; // skala harga -> tinggi
   const DZ = 1.7; // jarak antar candle
-  const Y = (v: number) => v * SY;
+  const Y = (v: number) => 3.2 + v * 0.7; // hologram melayang di atas jalan
   const Zi = (i: number) => -i * DZ;
+  const zStart = 30;
+  const zEnd = Zi(N) - 40;
 
   // ---------- kota ----------
-  const box = new THREE.BoxGeometry(1, 1, 1);
-  const towerU = {
-    uEdge: shared.uEdge,
-    uEdgeK: shared.uEdgeK,
-    uWinWarm: { value: new THREE.Color('#ffcf94').multiplyScalar(1.6) },
-    uWinCool: { value: new THREE.Color('#a9ccff').multiplyScalar(1.4) },
-    uWinK: { value: 1 },
-  };
-  const pillarMat = new THREE.MeshStandardMaterial({ color: '#141c2e', roughness: 0.28, metalness: 0.82, envMapIntensity: 1.1 });
-  pillarMat.onBeforeCompile = (sh) => {
+  const r = rng(29);
+  type Box = { x: number; y: number; z: number; w: number; h: number; d: number; kind: number; seed: number; lit: number };
+  const boxes: Box[] = [];
+  const beacons: number[] = [];
+  const cell = small ? 4.6 : 3.7;
+  const reach = small ? 38 : 64;
+  for (let z = zStart; z > zEnd; z -= cell) {
+    for (let x = 8.8; x < reach; x += cell) {
+      for (const side of [-1, 1]) {
+        if (r() < 0.08) continue;
+        const near = x < 22;
+        const w = cell * (0.62 + r() * 0.3);
+        const d = cell * (0.62 + r() * 0.3);
+        const h = near ? 6 + Math.pow(r(), 1.25) * 28 : 4 + Math.pow(r(), 1.6) * 24;
+        const kr = r();
+        const kind = kr < 0.4 ? 0 : kr < 0.72 ? 1 : 2;
+        const seed = r();
+        const lit = 0.14 + r() * 0.36;
+        const cx = side * (x + w / 2 + (r() - 0.5) * 0.3);
+        const cz = z - d / 2;
+        boxes.push({ x: cx, y: 0, z: cz, w, h, d, kind, seed, lit });
+        let topY = h;
+        let tw = w;
+        let td = d;
+        // tingkat mundur di gedung tinggi
+        if (h > 15 && r() < 0.55) {
+          tw = w * (0.6 + r() * 0.18);
+          td = d * (0.6 + r() * 0.18);
+          const h2 = h * (0.14 + r() * 0.22);
+          boxes.push({ x: cx, y: topY, z: cz, w: tw, h: h2, d: td, kind, seed, lit });
+          topY += h2;
+        }
+        // unit AC / tangki di atap
+        const units = 1 + Math.floor(r() * 3);
+        for (let k = 0; k < units; k++) {
+          const uw = 0.3 + r() * 0.5;
+          boxes.push({
+            x: cx + (r() - 0.5) * (tw - uw) * 0.8,
+            y: topY,
+            z: cz + (r() - 0.5) * (td - uw) * 0.8,
+            w: uw,
+            h: 0.2 + r() * 0.45,
+            d: uw * (0.7 + r() * 0.6),
+            kind: 3,
+            seed: r(),
+            lit: 0,
+          });
+        }
+        // antena + lampu merah penerbangan di gedung tertinggi
+        if (topY > 24 && r() < 0.6) {
+          const ah = 1.5 + r() * 3;
+          boxes.push({ x: cx, y: topY, z: cz, w: 0.07, h: ah, d: 0.07, kind: 3, seed: 0.5, lit: 0 });
+          beacons.push(cx, topY + ah + 0.05, cz);
+        }
+      }
+    }
+  }
+  // tiang lampu jalan (ikut material gedung, tipe 3)
+  const poleZ: number[] = [];
+  for (let z = 7; z > zEnd; z -= 14) poleZ.push(z);
+  for (const z of poleZ)
+    for (const s of [-1, 1]) boxes.push({ x: s * 6.6, y: 0, z, w: 0.08, h: 6, d: 0.08, kind: 3, seed: 0.2, lit: 0 });
+
+  const bGeo = new THREE.BoxGeometry(1, 1, 1);
+  const nb = boxes.length;
+  const aKind = new Float32Array(nb);
+  const aSeed = new Float32Array(nb);
+  const aLit = new Float32Array(nb);
+  const towerU = { uWinK: { value: 1 } };
+  const towerMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8, metalness: 0, envMapIntensity: 0.7 });
+  towerMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, towerU);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + towerVertHead)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + towerVertBody);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + towerFragHead)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + towerFragBody);
+      .replace('#include <color_fragment>', '#include <color_fragment>\nfacade();\ndiffuseColor.rgb = fAlb;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.82, 0.05, fGlass);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis;');
   };
-  const bodyMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const r = rng(29);
-
-  type Tower = { x: number; z: number; w: number; bw: number; o: number; c: number; h: number; l: number; glow: number };
-  const towers: Tower[] = [];
-  // deret utama = "jalan harga"
-  series.forEach((k, i) => {
-    towers.push({ x: 0, z: Zi(i), w: 0.72, bw: 0.72, o: Y(k.o), c: Y(k.c), h: Y(k.h), l: Y(k.l), glow: 2.1 });
+  const towers = new THREE.InstancedMesh(bGeo, towerMat, nb);
+  const m4 = new THREE.Matrix4();
+  boxes.forEach((b, i) => {
+    m4.makeScale(b.w, b.h, b.d).setPosition(b.x, b.y + b.h / 2, b.z);
+    towers.setMatrixAt(i, m4);
+    aKind[i] = b.kind;
+    aSeed[i] = b.seed;
+    aLit[i] = b.lit;
   });
-  // kota di kiri-kanan
-  const cell = small ? 4.4 : 3.4;
-  const reach = small ? 34 : 58;
-  for (let z = 26; z > Zi(N) - 30; z -= cell) {
-    for (let x = 8.5; x < reach; x += cell) {
-      for (const side of [-1, 1]) {
-        if (r() < 0.18) continue;
-        const far = (x - 8) / reach;
-        const top = 3 + Math.pow(r(), 1.4) * 17 + far * r() * 16;
-        const w = 1.4 + r() * 1.6;
-        const bh = 0.3 + r() * 1.1;
-        const upc = r() < 0.55;
-        const o = upc ? top : top + bh;
-        const c = upc ? top + bh : top;
-        towers.push({
-          x: side * (x + (r() - 0.5) * cell * 0.5),
-          z: z + (r() - 0.5) * cell * 0.5,
-          w,
-          bw: w * (0.32 + r() * 0.12),
-          o,
-          c,
-          h: top + bh + r() * 1.2,
-          l: top - r() * 0.8,
-          glow: 0.45 + r() * 0.45,
-        });
-      }
-    }
-  }
+  bGeo.setAttribute('aKind', new THREE.InstancedBufferAttribute(aKind, 1));
+  bGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(aSeed, 1));
+  bGeo.setAttribute('aLit', new THREE.InstancedBufferAttribute(aLit, 1));
+  scene.add(towers);
 
-  const n = towers.length;
-  const pillars = new THREE.InstancedMesh(box, pillarMat, n);
-  const bodies = new THREE.InstancedMesh(box, bodyMat, n);
-  const wicks = new THREE.InstancedMesh(box, bodyMat, n);
-  const m = new THREE.Matrix4();
-  const col = new THREE.Color();
-  towers.forEach((t, i) => {
-    const lo = Math.min(t.o, t.c);
-    const hi = Math.max(t.o, t.c);
-    const bodyH = Math.max(0.14, hi - lo);
-    const pillarTop = Math.max(0.05, t.x === 0 ? t.l - 0.35 : lo);
-    m.makeScale(t.w, pillarTop, t.w).setPosition(t.x, pillarTop / 2, t.z);
-    pillars.setMatrixAt(i, m);
-    m.makeScale(t.bw, bodyH, t.bw).setPosition(t.x, lo + bodyH / 2, t.z);
-    bodies.setMatrixAt(i, m);
-    const ww = Math.max(0.06, t.bw * 0.12);
-    m.makeScale(ww, t.h - t.l, ww).setPosition(t.x, (t.h + t.l) / 2, t.z);
-    wicks.setMatrixAt(i, m);
-    col.copy(t.c >= t.o ? C.up : C.down).multiplyScalar(t.c >= t.o ? t.glow : t.glow * 0.8);
-    bodies.setColorAt(i, col);
-    wicks.setColorAt(i, col.multiplyScalar(0.8));
-  });
-  scene.add(pillars, bodies, wicks);
-
-  // ---------- tanah ----------
-  // desktop: jalan basah yang memantulkan kota; HP: tanah biasa (lebih ringan)
-  const groundGeo = new THREE.PlaneGeometry(260, 420);
-  let wetU: Record<string, T.IUniform> | null = null;
+  // ---------- jalan ----------
+  const roadGeo = new THREE.PlaneGeometry(2 * reach + 40, zStart - zEnd + 80);
+  const roadU = { uFog: { value: C.fogCalm.clone() }, uNear: { value: FOG_NEAR }, uFar: { value: FOG_FAR } };
   let wet: T.Mesh | null = null;
+  let wetU: Record<string, T.IUniform> | null = null;
   if (!lowPower) {
-    const refl = new Reflector(groundGeo, {
+    wet = new Reflector(roadGeo, {
       clipBias: 0.003,
       textureWidth: 1024,
       textureHeight: 1024,
       color: 0x0a0f1a,
       shader: {
-        name: 'WetStreet',
-        uniforms: {
-          color: { value: null },
-          tDiffuse: { value: null },
-          textureMatrix: { value: null },
-          uFog: { value: new THREE.Color() },
-          uEdge: { value: new THREE.Color() },
-          uNear: { value: FOG_NEAR },
-          uFar: { value: FOG_FAR },
-          uCell: { value: cell },
-        },
-        vertexShader: wetVert,
-        fragmentShader: wetFrag,
+        name: 'WetRoad',
+        uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, ...roadU },
+        vertexShader: roadVertRefl,
+        fragmentShader: '#define HAS_REFL\n' + roadFrag,
       },
     });
-    wetU = (refl.material as T.ShaderMaterial).uniforms;
-    wet = refl;
+    wetU = (wet.material as T.ShaderMaterial).uniforms;
   }
-  // tanah biasa: dipakai di HP, atau menggantikan jalan basah kalau perangkat ternyata berat
-  const plain = new THREE.Mesh(
-    groundGeo,
-    new THREE.ShaderMaterial({ vertexShader: groundVert, fragmentShader: groundFrag, uniforms: { ...shared, uCell: { value: cell } } }),
-  );
+  const plain = new THREE.Mesh(roadGeo, new THREE.ShaderMaterial({ vertexShader: roadVertPlain, fragmentShader: roadFrag, uniforms: roadU }));
   plain.visible = !wet;
   for (const g of wet ? [wet, plain] : [plain]) {
     g.rotation.x = -Math.PI / 2;
-    g.position.set(0, 0, Zi(N / 2));
+    g.position.set(0, 0, (zStart + zEnd) / 2);
     scene.add(g);
   }
 
-  // ---------- garis harga ----------
-  const pts = series.map((k, i) => new THREE.Vector3(0, Y(k.c) + 0.02, Zi(i)));
-  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-  const lineMat = new THREE.MeshBasicMaterial({ color: C.line.clone().multiplyScalar(2.2) });
-  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, N * 6, 0.055, 6, false), lineMat);
-  scene.add(tube);
+  // ---------- titik cahaya: kepala lampu jalan, lampu antena, partikel data ----------
+  const dotPx = { value: 600 };
+  const dotTime = { value: 0 };
+  function dots(pos: number[], color: T.Color, size: number, blink: boolean) {
+    const n = pos.length / 3;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const c = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) color.toArray(c, i * 3);
+    g.setAttribute('aColor', new THREE.BufferAttribute(c, 3));
+    g.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(n).fill(size), 1));
+    g.setAttribute('aBlink', new THREE.BufferAttribute(new Float32Array(n).map(() => (blink ? Math.random() : -1)), 1));
+    const p = new THREE.Points(
+      g,
+      new THREE.ShaderMaterial({
+        vertexShader: dotVert,
+        fragmentShader: dotFrag,
+        uniforms: { uPx: dotPx, uTime: dotTime },
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    p.frustumCulled = false;
+    scene.add(p);
+    return p;
+  }
+  const lampPos: number[] = [];
+  for (const z of poleZ) for (const s of [-1, 1]) lampPos.push(s * 6.1, 6.05, z);
+  dots(lampPos, lin(3.2, 1.7, 0.75), 0.55, false);
+  if (beacons.length) dots(beacons, lin(4, 0.15, 0.1), 0.45, true);
 
-  // partikel data mengalir di sepanjang garis
-  const FLOW = small ? 120 : 220;
+  // ---------- lalu lintas: jejak lampu mobil ----------
+  const lanes = [
+    { x: -1.5, dir: -1 },
+    { x: -4.3, dir: -1 },
+    { x: 1.5, dir: 1 },
+    { x: 4.3, dir: 1 },
+  ];
+  const perLane = small ? 40 : 80;
+  const L = zStart - zEnd;
+  const tr = rng(77);
+  const cars = lanes.flatMap((ln) => Array.from({ length: perLane }, () => ({ x: ln.x, dir: ln.dir, base: tr() * L, speed: 7 + tr() * 7 })));
+  const carPos = new Float32Array(cars.length * 4 * 3);
+  const carCol = new Float32Array(cars.length * 4 * 3);
+  cars.forEach((c, i) => {
+    const cc = c.dir < 0 ? lin(2.6, 0.12, 0.08) : lin(2.6, 2.4, 2.1);
+    for (let k = 0; k < 4; k++) cc.toArray(carCol, (i * 4 + k) * 3);
+  });
+  const carGeo = new THREE.BufferGeometry();
+  carGeo.setAttribute('position', new THREE.BufferAttribute(carPos, 3));
+  carGeo.setAttribute('color', new THREE.BufferAttribute(carCol, 3));
+  const carLines = new THREE.LineSegments(
+    carGeo,
+    new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+  );
+  carLines.frustumCulled = false;
+  scene.add(carLines);
+  function updateCars(t: number) {
+    cars.forEach((c, i) => {
+      const s = (c.base + c.speed * t) % L;
+      const z = c.dir < 0 ? zStart - s : zEnd + s;
+      const len = c.speed * 0.07;
+      for (let k = 0; k < 2; k++) {
+        const x = c.x + (k ? 0.17 : -0.17);
+        const o = (i * 4 + k * 2) * 3;
+        carPos[o] = x;
+        carPos[o + 1] = 0.28;
+        carPos[o + 2] = z;
+        carPos[o + 3] = x;
+        carPos[o + 4] = 0.28;
+        carPos[o + 5] = z - c.dir * len;
+      }
+    });
+    carGeo.attributes.position.needsUpdate = true;
+  }
+
+  // ---------- hologram chart ----------
+  const pts = series.map((k, i) => new THREE.Vector3(0, Y(k.c), Zi(i)));
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  const lineMat = new THREE.MeshBasicMaterial({ color: C.holo.clone().multiplyScalar(2.4) });
+  scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, N * 6, 0.04, 6, false), lineMat));
+  // area transparan di bawah garis, memudar ke bawah
+  const areaMat = new THREE.ShaderMaterial({
+    vertexShader: areaVert,
+    fragmentShader: areaFrag,
+    uniforms: { uColor: { value: C.holo.clone() } },
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+  });
+  {
+    const seg = N * 3;
+    const pos: number[] = [];
+    const dep: number[] = [];
+    const idx: number[] = [];
+    const v = new THREE.Vector3();
+    for (let i = 0; i <= seg; i++) {
+      curve.getPoint(i / seg, v);
+      pos.push(0, v.y, v.z, 0, 0.3, v.z);
+      dep.push(0, v.y - 0.3);
+      if (i < seg) {
+        const a = i * 2;
+        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1));
+    g.setIndex(idx);
+    const area = new THREE.Mesh(g, areaMat);
+    area.frustumCulled = false;
+    scene.add(area);
+  }
+  // candle tipis tembus pandang
+  const candleMat = new THREE.MeshBasicMaterial();
+  const cGeo = new THREE.BoxGeometry(1, 1, 1);
+  const cBodies = new THREE.InstancedMesh(cGeo, candleMat, N);
+  const cWicks = new THREE.InstancedMesh(cGeo, candleMat, N);
+  const col = new THREE.Color();
+  series.forEach((k, i) => {
+    const lo = Y(Math.min(k.o, k.c));
+    const hi = Y(Math.max(k.o, k.c));
+    const bh = Math.max(0.08, hi - lo);
+    m4.makeScale(0.34, bh, 0.34).setPosition(0, lo + bh / 2, Zi(i));
+    cBodies.setMatrixAt(i, m4);
+    m4.makeScale(0.045, Y(k.h) - Y(k.l), 0.045).setPosition(0, (Y(k.h) + Y(k.l)) / 2, Zi(i));
+    cWicks.setMatrixAt(i, m4);
+    col.copy(k.c >= k.o ? C.up : C.down).multiplyScalar(1.5);
+    cBodies.setColorAt(i, col);
+    cWicks.setColorAt(i, col);
+  });
+  scene.add(cBodies, cWicks);
+
+  const FLOW = small ? 90 : 160;
   const flowU = new Float32Array(FLOW).map(() => Math.random());
   const flowSpeed = new Float32Array(FLOW).map(() => 0.004 + Math.random() * 0.006);
-  const flowPos = new Float32Array(FLOW * 3);
-  const flowGeo = new THREE.BufferGeometry();
-  flowGeo.setAttribute('position', new THREE.BufferAttribute(flowPos, 3));
-  flowGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(FLOW).map(() => 0.12 + Math.random() * 0.22), 1));
-  const flowMat = new THREE.ShaderMaterial({
-    vertexShader: flowVert,
-    fragmentShader: flowFrag,
-    uniforms: { uColor: { value: C.line.clone() }, uOpacity: { value: 1 }, uPx: { value: 600 } },
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const flow = new THREE.Points(flowGeo, flowMat);
-  flow.frustumCulled = false;
-  scene.add(flow);
+  const flow = dots(new Array(FLOW * 3).fill(0), C.holo.clone().multiplyScalar(2), 0.16, false);
+  const flowAttr = flow.geometry.attributes.position as T.BufferAttribute;
+  const flowColAttr = flow.geometry.attributes.aColor as T.BufferAttribute;
   const tmpV = new THREE.Vector3();
-
-  // debu melayang
-  const DUST = small ? 1400 : 3200;
-  const dustPos = new Float32Array(DUST * 3);
-  for (let i = 0; i < DUST; i++) {
-    dustPos[i * 3] = (Math.random() - 0.5) * 90;
-    dustPos[i * 3 + 1] = Math.random() * 36;
-    dustPos[i * 3 + 2] = 20 - Math.random() * (N * DZ + 60);
-  }
-  const dustGeo = new THREE.BufferGeometry();
-  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-  dustGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(DUST).map(() => 0.05 + Math.random() * 0.09), 1));
-  const dustMat = new THREE.ShaderMaterial({
-    vertexShader: flowVert,
-    fragmentShader: flowFrag,
-    uniforms: { uColor: { value: new THREE.Color('#6d8fd6') }, uOpacity: { value: 0.55 }, uPx: flowMat.uniforms.uPx },
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const dust = new THREE.Points(dustGeo, dustMat);
-  dust.frustumCulled = false;
-  scene.add(dust);
 
   // ---------- post ----------
   const composer = new EffectComposer(
@@ -575,13 +830,13 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: lowPower ? 0 : 4 }),
   );
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), small ? 0.5 : 0.6, 0.4, 0.82);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), small ? 0.38 : 0.42, 0.45, 0.82);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const cine = new ShaderPass(cineShader);
-  if (small) cine.uniforms.uCA.value = 0.0006;
+  if (small) cine.uniforms.uCA.value = 0.0005;
   composer.addPass(cine);
-  const heat = new THREE.PointLight('#ff3a48', 0, 80, 1.4);
+  const heat = new THREE.PointLight('#ff3a48', 0, 90, 1.3);
   heat.position.set(0, Y(series[PEAK].h) + 4, Zi(PEAK));
   scene.add(heat);
   let useBloom = true;
@@ -595,15 +850,14 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     composer.setSize(w, h);
     bloom.resolution.set(w * (lowPower ? 0.5 : 1), h * (lowPower ? 0.5 : 1));
     camera.aspect = w / h;
-    camera.fov = w / h < 0.8 ? 70 : 52;
+    camera.fov = w / h < 0.8 ? 68 : 50;
     camera.updateProjectionMatrix();
-    flowMat.uniforms.uPx.value = h * dpr * 0.9;
+    dotPx.value = h * dpr * 0.9;
   }
   resize();
   addEventListener('resize', resize);
 
   // ---------- kamera mengikuti harga ----------
-  // jalur kamera dihaluskan supaya tidak ikut bergetar setiap candle
   const smoothY = series.map((_, i) => {
     let s = 0;
     let w = 0;
@@ -620,23 +874,21 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     const t = clamp(f - i);
     return smoothY[i] + (smoothY[i + 1] - smoothY[i]) * t;
   };
-  // progres 0..1 -> posisi candle; bab 01 = 0..0.5, bab 02 = 0.5..1
-  const CH2 = 100;
-  const fAt = (p: number) => (p < 0.5 ? 3 + (p / 0.5) * (CH2 - 3) : CH2 + ((p - 0.5) / 0.5) * (N - 14 - CH2));
-
-  const look = new THREE.Vector3();
-  const tagPos = [
-    new THREE.Vector3(0, Y(series[PEAK].h) + 0.6, Zi(PEAK)),
-    new THREE.Vector3(0, Y(series[LOW].l) - 0.6, Zi(LOW)),
-  ];
-  const fog = scene.fog as T.Fog;
-
-  // puncak (high) tertinggi dalam rentang candle, untuk jarak aman kamera
   const clearY = (a: number, b: number) => {
     let mx = 0;
     for (let i = Math.max(0, Math.floor(a)); i <= Math.min(N - 1, Math.ceil(b)); i++) mx = Math.max(mx, Y(series[i].h));
     return mx;
   };
+  // progres 0..1 -> posisi candle; bab 01 = 0..0.5, bab 02 = 0.5..1
+  const CH2 = 100;
+  const fAt = (p: number) => (p < 0.5 ? 3 + (p / 0.5) * (CH2 - 3) : CH2 + ((p - 0.5) / 0.5) * (N - 14 - CH2));
+
+  const look = new THREE.Vector3();
+  const tagPos = [new THREE.Vector3(0, Y(series[PEAK].h) + 0.6, Zi(PEAK)), new THREE.Vector3(0, Y(series[LOW].l) - 0.6, Zi(LOW))];
+  const fog = scene.fog as T.Fog;
+  const lineCol = new THREE.Color();
+  const areaColor = areaMat.uniforms.uColor.value as T.Color;
+
   let camYs = 0;
   let snap = true;
   let target = 0;
@@ -647,52 +899,49 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     time += dt;
     cur += (target - cur) * (1 - Math.exp(-dt * 3.2));
     const f = fAt(cur);
-    const ahead = small ? 7 : 6;
-    const sideX = small ? 2.4 : 5;
-    // tinggi kamera = puncak tertinggi di sekitar posisi kamera + jarak aman, supaya tidak menabrak candle
-    const back = 7 / DZ;
-    const camYTarget = Math.max(clearY(f - back - 1, f + 2), sampleY(f)) + (small ? 3.2 : 3.2);
+    const ahead = small ? 8 : 7;
+    const sideX = small ? 2.2 : 4.6;
+    const camYTarget = Math.max(clearY(f - 1, f + 1) - 4, sampleY(f)) + (small ? 3.4 : 3.2);
     camYs = snap ? camYTarget : camYs + (camYTarget - camYs) * (1 - Math.exp(-dt * 2.6));
     snap = false;
-    camera.position.set(sideX + Math.sin(time * 0.25) * 0.25, camYs + Math.sin(time * 0.4) * 0.12, Zi(f) + 7);
-    look.set(small ? 0.4 : sideX * 0.62, Math.max(sampleY(f + ahead), camYs - 5) + 0.4, Zi(f + ahead));
+    camera.position.set(sideX + Math.sin(time * 0.25) * 0.2, camYs + Math.sin(time * 0.4) * 0.1, Zi(f) + 7);
+    look.set(small ? 0.4 : sideX * 0.6, Math.min(camYs + (small ? 1.2 : 0.6), Math.max(sampleY(f + ahead) + 4.5, camYs - 9)), Zi(f + ahead));
     camera.lookAt(look);
+    sky.position.copy(camera.position);
 
-    // suasana: biru tenang -> merah saat dipompa -> dingin setelah jatuh
+    // suasana: tenang -> merah saat dipompa -> dingin setelah jatuh
     const hot = smooth(108, PEAK, f) * (1 - smooth(PEAK + 2, LOW, f));
     const cold = smooth(PEAK + 4, LOW + 4, f);
-    shared.uEdge.value.copy(C.edgeCalm).lerp(C.edgeHot, hot).lerp(C.edgeCold, cold * 0.7);
-    shared.uFog.value.copy(C.fogCalm).lerp(C.fogHot, hot).lerp(C.fogCold, cold * 0.8);
-    shared.uEdgeK.value = 1.3 + hot * 0.9 - cold * 0.5;
-    fog.color.copy(shared.uFog.value);
-    heat.intensity = hot * 900;
-    hemi.color.set('#2a3d6b').lerp(C.edgeHot, hot * 0.5);
-    towerU.uWinK.value = 1 - cold * 0.45;
-    if (wetU) {
-      (wetU.uFog.value as T.Color).copy(shared.uFog.value);
-      (wetU.uEdge.value as T.Color).copy(shared.uEdge.value);
-    }
+    skyU.uHot.value = hot;
+    skyU.uCold.value = cold;
+    skyU.uTime.value = time;
+    dotTime.value = time;
+    fog.color.copy(C.fogCalm).lerp(C.fogHot, hot).lerp(C.fogCold, cold * 0.8);
+    roadU.uFog.value.copy(fog.color);
+    if (wetU) (wetU.uFog.value as T.Color).copy(fog.color);
+    heat.intensity = hot * 260;
+    hemi.color.setRGB(0.1, 0.13, 0.22).lerp(lin(0.3, 0.03, 0.05), hot * 0.3);
+    towerU.uWinK.value = 1 - cold * 0.35;
+    lineCol.copy(C.holo).lerp(C.hot, hot * 0.85);
+    lineMat.color.copy(lineCol).multiplyScalar(2.4 - cold * 1.2);
+    areaColor.copy(lineCol);
     cine.uniforms.uTime.value = time;
-    flowMat.uniforms.uColor.value.copy(C.line).lerp(C.edgeHot, hot);
-    lineMat.color.copy(C.line).lerp(C.edgeHot, hot * 0.8).multiplyScalar(2.2 - cold * 1.2);
 
-    // partikel mengalir
+    updateCars(time);
     for (let i = 0; i < FLOW; i++) {
       flowU[i] = (flowU[i] + flowSpeed[i] * dt * (1 + hot * 2)) % 1;
       curve.getPointAt(flowU[i], tmpV);
-      flowPos[i * 3] = tmpV.x + Math.sin(i * 7.1 + time) * 0.08;
-      flowPos[i * 3 + 1] = tmpV.y + 0.05;
-      flowPos[i * 3 + 2] = tmpV.z;
+      flowAttr.setXYZ(i, tmpV.x, tmpV.y + 0.04, tmpV.z);
+      flowColAttr.setXYZ(i, lineCol.r * 2, lineCol.g * 2, lineCol.b * 2);
     }
-    flowGeo.attributes.position.needsUpdate = true;
-    dust.position.y = Math.sin(time * 0.1) * 0.6;
+    flowAttr.needsUpdate = true;
+    flowColAttr.needsUpdate = true;
 
     // teks per bab
     chapters.forEach((el, i) => {
       const a = i === 0 ? smooth(0.03, 0.1, cur) * (1 - smooth(0.4, 0.48, cur)) : smooth(0.56, 0.64, cur) * (1 - smooth(0.93, 0.99, cur));
       el.style.opacity = a.toFixed(3);
       el.style.transform = `translate3d(0, ${((1 - a) * 18).toFixed(1)}px, 0)`;
-      el.toggleAttribute('data-on', a > 0.5);
     });
     if (counter) counter.textContent = cur < 0.5 ? '01' : '02';
     if (bar) bar.style.setProperty('--jp', cur.toFixed(4));
@@ -705,9 +954,9 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
       const at = i === 0 ? PEAK : LOW;
       const vis = smooth(at - 16, at - 8, f) * (1 - smooth(at + 3, at + 7, f));
       tmpV.copy(tagPos[i]).project(camera);
-      const inFront = tmpV.z < 1;
-      el.style.opacity = inFront ? vis.toFixed(3) : '0';
-      el.style.transform = `translate3d(${((tmpV.x * 0.5 + 0.5) * w).toFixed(1)}px, ${((-tmpV.y * 0.5 + 0.5) * h).toFixed(1)}px, 0) translate(-50%, ${i === 0 ? '-120%' : '20%'})`;
+      el.style.opacity = tmpV.z < 1 ? vis.toFixed(3) : '0';
+      const ty = Math.min((-tmpV.y * 0.5 + 0.5) * h, small ? h * 0.52 : h - 90);
+      el.style.transform = `translate3d(${clamp((tmpV.x * 0.5 + 0.5) * w, 70, w - 70).toFixed(1)}px, ${ty.toFixed(1)}px, 0) translate(-50%, ${i === 0 ? '-120%' : '20%'})`;
     });
 
     bloom.enabled = useBloom;
@@ -724,7 +973,7 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   cur = target;
   addEventListener('scroll', readScroll, { passive: true });
 
-  // ---------- loop + penurunan kualitas otomatis ----------
+  // ---------- loop + penurunan kualitas bertahap ----------
   let running = false;
   let last = 0;
   let raf = 0;
@@ -734,7 +983,6 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
     last = now;
     frame(dt);
-    // kalau berat (rata-rata > 28 ms per frame), matikan bloom lalu turunkan resolusi
     samples++;
     if (dt > 0.028) slow++;
     if (samples === 90) {
@@ -768,7 +1016,6 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   );
   io.observe(root);
   root.classList.add('j-ready');
-
   if (!capture) frame(0.016);
 
   return {
