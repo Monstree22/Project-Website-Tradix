@@ -1,0 +1,124 @@
+---
+// Section Official Partner BingX di beranda: poster resmi + penjelasan singkat.
+import Icon from './Icon.astro';
+import { site } from '../data/site';
+---
+
+<section class="partner section--tight" id="partner-bingx" aria-labelledby="partner-bingx-title">
+  <div class="wrap partner-grid">
+    <figure class="poster" data-enter>
+      <img
+        src="/images/events/bingx-partner.webp"
+        alt="Poster BingX: Proud to be Official Partner, Tradix"
+        width="900"
+        height="1125"
+        loading="lazy"
+        decoding="async"
+      />
+    </figure>
+    <div class="copy" data-enter>
+      <span class="eyebrow">Official Partner</span>
+      <h2 id="partner-bingx-title">Tradix resmi jadi <em>partner BingX</em></h2>
+      <p class="lead">
+        Tradix Community adalah official partner BingX. Lewat kerja sama ini, member bisa ikut event trading bareng BingX,
+        seperti lucky draw, voucher dan merchandise.
+      </p>
+      <ul class="points">
+        <li><Icon name="check" /> Belajar tetap di Tradix, gratis tanpa iuran</li>
+        <li><Icon name="check" /> Info event BingX diumumkan di grup WhatsApp</li>
+        <li><Icon name="check" /> Ditanya soal akun atau event? Admin Tradix bantu</li>
+      </ul>
+      <div class="btn-row">
+        <a class="btn btn--primary" href={site.bingx} target="_blank" rel="noopener">
+          Daftar BingX lewat Tradix <Icon name="arrow" />
+        </a>
+        <a class="btn btn--ghost" href="/event/">Lihat event BingX</a>
+      </div>
+      <p class="note">
+        Trading crypto, apalagi futures dengan leverage, berisiko tinggi dan bisa menghabiskan modal. Pelajari materinya dulu
+        sebelum memakai uang sungguhan.
+      </p>
+    </div>
+  </div>
+</section>
+
+<style>
+  .partner-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
+    gap: clamp(32px, 6vw, 88px);
+    align-items: center;
+  }
+  .poster {
+    margin: 0;
+    position: relative;
+    border-radius: 24px;
+    overflow: hidden;
+    border: 1px solid #22407a;
+    box-shadow:
+      0 30px 80px -30px rgb(47 123 255 / 0.55),
+      0 0 0 1px rgb(255 255 255 / 0.03);
+    aspect-ratio: 4 / 5;
+    background: #050b24;
+  }
+  .poster img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .copy {
+    display: grid;
+    gap: 20px;
+    justify-items: start;
+  }
+  .copy h2 {
+    margin: 0;
+  }
+  .copy h2 em {
+    font-style: normal;
+    background: linear-gradient(90deg, var(--accent-2, #5aa0ff), #2fd39a);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .copy .lead {
+    margin: 0;
+  }
+  .points {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+  }
+  .points li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    color: var(--muted);
+  }
+  .points :global(svg) {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-top: 3px;
+    color: #2fd39a;
+  }
+  .note {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--muted);
+    max-width: 52ch;
+  }
+  @media (max-width: 860px) {
+    .partner-grid {
+      grid-template-columns: 1fr;
+    }
+    .poster {
+      max-width: 440px;
+      width: 100%;
+      justify-self: center;
+    }
+  }
+</style>

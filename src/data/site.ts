@@ -8,6 +8,8 @@ export const site = {
   whatsapp: 'https://chat.whatsapp.com/CGpNtgEn2gi8q2oRtxJFFy',
   instagram: 'https://www.instagram.com/tradixcommunity/',
   instagramHandle: '@tradixcommunity',
+  // link daftar BingX lewat Tradix (official partner)
+  bingx: 'https://bingxdao.com/partner/Tradixcommunity',
 };
 
 // Angka resmi komunitas. Perbarui saat angka berubah.
