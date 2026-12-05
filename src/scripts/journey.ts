@@ -15,7 +15,10 @@ function rng(seed: number) {
 
 export const PEAK = 126; // indeks candle pucuk (bab 02)
 export const LOW = 141; // indeks candle dasar
-const N = 172;
+const N = 268;
+// bab 03: 8 papan modul, satu tiap STEP candle setelah dasar
+const MOD0 = LOW + 25;
+const STEP = 11;
 
 function buildSeries(): Candle[] {
   const r = rng(11);
@@ -26,7 +29,7 @@ function buildSeries(): Candle[] {
     else if (i < 102) p += (r() - 0.5) * 0.8 + (11 - p) * 0.25;
     else if (i <= PEAK) p = 11 + Math.pow((i - 102) / (PEAK - 102), 2.4) * 24 + (r() - 0.5) * 0.7; // dipompa
     else if (i <= LOW) p = 35 - Math.pow((i - PEAK) / (LOW - PEAK), 0.65) * 29.5 + (r() - 0.5) * 0.8; // dibuang
-    else p += (r() - 0.5) * 0.9 + (6 - p) * 0.25;
+    else p += (r() - 0.5) * 0.8 + ((i < LOW + 14 ? 6 : 7.5) - p) * 0.25; // tenang lagi
     closes.push(p);
   }
   return closes.map((c, i) => {
@@ -192,6 +195,7 @@ const towerVertBody = /* glsl */ `
 `;
 const towerFragHead = /* glsl */ `
   uniform float uWinK;
+  uniform float uLitAdd;
   varying vec3 vLoc;
   varying vec3 vSz;
   varying vec3 vObjN;
@@ -242,13 +246,13 @@ const towerFragHead = /* glsl */ `
     vec3 frame = vKind < 0.5 ? vec3(0.045, 0.05, 0.058) : concrete;
     fAlb = mix(frame, vec3(0.01, 0.013, 0.018), gm) * ao;
     // lampu ruangan
-    float lit = step(th21(id + vSeed * 57.0), vLit) * step(0.95, yb);
+    float lit = step(th21(id + vSeed * 57.0), vLit + uLitAdd) * step(0.95, yb);
     float temp = th21(id * 1.31 + vSeed * 9.0);
     vec3 wc = temp < 0.45 ? vec3(1.0, 0.72, 0.44) : (temp < 0.82 ? vec3(1.0, 0.9, 0.78) : vec3(0.78, 0.88, 1.0));
     float blinds = mix(1.0, 0.5 + 0.5 * step(0.5, fract(f.y * 9.0)), step(0.72, th21(id + 3.3)));
     float inner = mix(0.7, 1.15, f.y) * (0.4 + 0.6 * th21(id + 7.7)) * blinds;
     vec3 nearE = wc * inner * lit * m;
-    vec3 farE = vec3(1.0, 0.86, 0.68) * vLit * glassAvg * 0.32;
+    vec3 farE = vec3(1.0, 0.86, 0.68) * min(1.0, vLit + uLitAdd) * glassAvg * 0.32;
     fEmis = mix(farE, nearE, near) * 1.05 * uWinK;
     float shop = step(yb, 0.95) * (1.0 - step(0.5, vKind) * step(vKind, 1.5));
     fEmis += vec3(1.0, 0.82, 0.58) * shop * m * 1.3;
@@ -626,7 +630,7 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   const aKind = new Float32Array(nb);
   const aSeed = new Float32Array(nb);
   const aLit = new Float32Array(nb);
-  const towerU = { uWinK: { value: 1 } };
+  const towerU = { uWinK: { value: 1 }, uLitAdd: { value: 0 } };
   const towerMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8, metalness: 0, envMapIntensity: 0.7 });
   towerMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, towerU);
@@ -841,6 +845,47 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   scene.add(heat);
   let useBloom = true;
 
+  // ---------- bab 03: papan hologram 8 modul, naik seperti anak tangga ----------
+  const modules = [...root.querySelectorAll<HTMLElement>('[data-j-module]')].map((el) => el.textContent?.trim() || '');
+  await document.fonts?.ready;
+  const font = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
+  const panels = modules.map((title, k) => {
+    const cv = document.createElement('canvas');
+    cv.width = 1024;
+    cv.height = 384;
+    const g = cv.getContext('2d')!;
+    const grd = g.createLinearGradient(0, 0, 1024, 0);
+    grd.addColorStop(0, 'rgba(60,140,255,0.34)');
+    grd.addColorStop(1, 'rgba(30,200,140,0.14)');
+    g.fillStyle = grd;
+    g.beginPath();
+    g.roundRect(8, 8, 1008, 368, 36);
+    g.fill();
+    g.lineWidth = 4;
+    g.strokeStyle = 'rgba(160,215,255,0.85)';
+    g.stroke();
+    g.fillStyle = 'rgba(150,205,255,0.95)';
+    g.font = `600 52px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    g.fillText(`MODUL ${String(k + 1).padStart(2, '0')}`, 64, 120);
+    g.fillStyle = '#ffffff';
+    let size = 104;
+    g.font = `700 ${size}px ${font}`;
+    while (g.measureText(title).width > 900 && size > 56) g.font = `700 ${(size -= 4)}px ${font}`;
+    g.fillText(title, 64, 270);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(small ? 4.4 : 5.6, small ? 1.65 : 2.1),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, opacity: 0, fog: false }),
+    );
+    const at = MOD0 + k * STEP;
+    m.position.set(small ? -0.4 : 0.4, Y(7.5) + (small ? 6 : 2.4) + k * 0.85, Zi(at));
+    m.rotation.y = small ? 0.18 : 0.42;
+    scene.add(m);
+    return { m, at };
+  });
+
   function resize() {
     const w = stage.clientWidth;
     const h = stage.clientHeight;
@@ -879,9 +924,16 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     for (let i = Math.max(0, Math.floor(a)); i <= Math.min(N - 1, Math.ceil(b)); i++) mx = Math.max(mx, Y(series[i].h));
     return mx;
   };
-  // progres 0..1 -> posisi candle; bab 01 = 0..0.5, bab 02 = 0.5..1
-  const CH2 = 100;
-  const fAt = (p: number) => (p < 0.5 ? 3 + (p / 0.5) * (CH2 - 3) : CH2 + ((p - 0.5) / 0.5) * (N - 14 - CH2));
+  // progres 0..1 -> posisi candle; tiap bab dapat seperempat scroll
+  const MODEND = MOD0 + (modules.length - 1) * STEP + 6;
+  const keys = [3, 100, LOW + 17, MODEND, MODEND + 8];
+  const fAt = (p: number) => {
+    const s4 = clamp(p) * 4;
+    const i = Math.min(3, Math.floor(s4));
+    return keys[i] + (keys[i + 1] - keys[i]) * (s4 - i);
+  };
+  // anak tangga modul yang sudah dilewati kamera
+  const stairLift = (f: number) => clamp((f - MOD0 + STEP * 0.6) / STEP, 0, modules.length - 1) * 0.85;
 
   const look = new THREE.Vector3();
   const tagPos = [new THREE.Vector3(0, Y(series[PEAK].h) + 0.6, Zi(PEAK)), new THREE.Vector3(0, Y(series[LOW].l) - 0.6, Zi(LOW))];
@@ -901,17 +953,28 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     const f = fAt(cur);
     const ahead = small ? 8 : 7;
     const sideX = small ? 2.2 : 4.6;
-    const camYTarget = Math.max(clearY(f - 1, f + 1) - 4, sampleY(f)) + (small ? 3.4 : 3.2);
+    const lift = stairLift(f);
+    const camYTarget = Math.max(clearY(f - 1, f + 1) - 4, sampleY(f)) + (small ? 3.4 : 3.2) + lift;
     camYs = snap ? camYTarget : camYs + (camYTarget - camYs) * (1 - Math.exp(-dt * 2.6));
     snap = false;
     camera.position.set(sideX + Math.sin(time * 0.25) * 0.2, camYs + Math.sin(time * 0.4) * 0.1, Zi(f) + 7);
-    look.set(small ? 0.4 : sideX * 0.6, Math.min(camYs + (small ? 1.2 : 0.6), Math.max(sampleY(f + ahead) + 4.5, camYs - 9)), Zi(f + ahead));
+    look.set(small ? 0.4 : sideX * 0.6, Math.min(camYs + (small ? 1.2 : 0.6), Math.max(sampleY(f + ahead) + 4.5 + lift, camYs - 9)), Zi(f + ahead));
+    // bab 04: kamera naik tinggi, melihat seluruh kota di bawah bulan
+    const crane = smooth(0.76, 0.98, cur);
+    if (crane > 0) {
+      camera.position.x += crane * (small ? 6 : 14);
+      camera.position.y += crane * (small ? 48 : 40);
+      camera.position.z += crane * 30;
+      look.x += crane * (small ? -6 : -10);
+      look.y += crane * (small ? 34 : 30);
+      look.z -= crane * 70;
+    }
     camera.lookAt(look);
     sky.position.copy(camera.position);
 
     // suasana: tenang -> merah saat dipompa -> dingin setelah jatuh
     const hot = smooth(108, PEAK, f) * (1 - smooth(PEAK + 2, LOW, f));
-    const cold = smooth(PEAK + 4, LOW + 4, f);
+    const cold = smooth(PEAK + 4, LOW + 4, f) * (1 - smooth(LOW + 10, MOD0, f));
     skyU.uHot.value = hot;
     skyU.uCold.value = cold;
     skyU.uTime.value = time;
@@ -922,6 +985,13 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
     heat.intensity = hot * 260;
     hemi.color.setRGB(0.1, 0.13, 0.22).lerp(lin(0.3, 0.03, 0.05), hot * 0.3);
     towerU.uWinK.value = 1 - cold * 0.35;
+    towerU.uLitAdd.value = smooth(0.8, 1, cur) * 0.45; // lampu kota menyala satu per satu
+    fog.far = FOG_FAR + crane * 90;
+    panels.forEach(({ m, at }) => {
+      const mat = m.material as T.MeshBasicMaterial;
+      mat.opacity = smooth(at - 19, at - 13, f) * (1 - smooth(at - 7.5, at - 5, f)) * (1 - crane);
+      m.position.y += Math.sin(time * 0.9 + at) * 0.002;
+    });
     lineCol.copy(C.holo).lerp(C.hot, hot * 0.85);
     lineMat.color.copy(lineCol).multiplyScalar(2.4 - cold * 1.2);
     areaColor.copy(lineCol);
@@ -939,11 +1009,15 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
 
     // teks per bab
     chapters.forEach((el, i) => {
-      const a = i === 0 ? smooth(0.03, 0.1, cur) * (1 - smooth(0.4, 0.48, cur)) : smooth(0.56, 0.64, cur) * (1 - smooth(0.93, 0.99, cur));
+      const s0 = i * 0.25;
+      const fadeIn = i === 0 ? smooth(0.01, 0.05, cur) : smooth(s0 + 0.015, s0 + 0.06, cur);
+      const fadeOut = i === chapters.length - 1 ? 1 : 1 - smooth(s0 + 0.2, s0 + 0.24, cur);
+      const a = fadeIn * fadeOut;
       el.style.opacity = a.toFixed(3);
+      el.style.visibility = a < 0.02 ? 'hidden' : 'visible';
       el.style.transform = `translate3d(0, ${((1 - a) * 18).toFixed(1)}px, 0)`;
     });
-    if (counter) counter.textContent = cur < 0.5 ? '01' : '02';
+    if (counter) counter.textContent = String(Math.min(chapters.length, Math.floor(cur * 4) + 1)).padStart(2, '0');
     if (bar) bar.style.setProperty('--jp', cur.toFixed(4));
     if (hint) hint.style.opacity = (1 - smooth(0.01, 0.05, cur)).toFixed(3);
 
@@ -955,7 +1029,7 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
       const vis = smooth(at - 16, at - 8, f) * (1 - smooth(at + 3, at + 7, f));
       tmpV.copy(tagPos[i]).project(camera);
       el.style.opacity = tmpV.z < 1 ? vis.toFixed(3) : '0';
-      const ty = Math.min((-tmpV.y * 0.5 + 0.5) * h, small ? h * 0.52 : h - 90);
+      const ty = Math.min((-tmpV.y * 0.5 + 0.5) * h, small ? h * 0.42 : h - 90);
       el.style.transform = `translate3d(${clamp((tmpV.x * 0.5 + 0.5) * w, 70, w - 70).toFixed(1)}px, ${ty.toFixed(1)}px, 0) translate(-50%, ${i === 0 ? '-120%' : '20%'})`;
     });
 
@@ -971,7 +1045,7 @@ export async function initJourney(root: HTMLElement): Promise<JourneyApi | null>
   }
   readScroll();
   cur = target;
-  addEventListener('scroll', readScroll, { passive: true });
+  if (!capture) addEventListener('scroll', readScroll, { passive: true });
 
   // ---------- loop + penurunan kualitas bertahap ----------
   let running = false;

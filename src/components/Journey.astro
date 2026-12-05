@@ -1,0 +1,375 @@
+---
+// Perjalanan 3D di beranda: layar menempel, kamera terbang di kota malam mengikuti hologram chart (ILUSTRASI).
+//   01 · Market      chart naik turun terus
+//   02 · Tanpa arah  dipompa (FOMO) lalu dibuang (panik)
+//   03 · Di Tradix   8 papan modul asli, naik seperti anak tangga
+//   04 · Giliranmu   kamera naik, lampu kota menyala, ajakan gabung
+// Tanpa JS, tanpa WebGL2 atau dengan "kurangi animasi": bab tampil bertumpuk biasa (semua teks dan tombol terbaca).
+import Icon from './Icon.astro';
+import { site, stats } from '../data/site';
+import { roadmap } from '../data/materi';
+---
+
+<section class="journey" id="perjalanan" data-journey aria-label="Kenapa belajar di Tradix">
+  <script is:inline>
+    (function () {
+      var r = document.currentScript && document.currentScript.parentElement;
+      if (!r || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      try {
+        if (document.createElement('canvas').getContext('webgl2')) r.classList.add('j-js');
+      } catch (e) {}
+    })();
+  </script>
+  <div class="j-stage" data-j-stage>
+    <canvas data-j-canvas aria-hidden="true"></canvas>
+    <div class="j-shade" aria-hidden="true"></div>
+
+    <div class="j-tag j-tag--up" data-j-tag aria-hidden="true">Beli karena FOMO</div>
+    <div class="j-tag j-tag--down" data-j-tag aria-hidden="true">Jual karena panik</div>
+
+    <div class="j-hud">
+      <div class="j-chapters">
+        <article class="j-ch" data-j-chapter>
+          <p class="j-kicker mono">01 · Market</p>
+          <h2>Market crypto bergerak <em>24 jam,</em> 7 hari seminggu.</h2>
+          <p class="j-lead">Harga naik turun siang dan malam. Tanpa bekal, gampang terbawa arus.</p>
+        </article>
+        <article class="j-ch" data-j-chapter>
+          <p class="j-kicker mono">02 · Tanpa arah</p>
+          <h2>Tanpa arah, banyak yang masuk di <em>pucuk</em> lalu <em>panik</em> di dasar.</h2>
+          <p class="j-lead">Beli karena takut ketinggalan, jual karena takut rugi lebih dalam. Pola ini yang mau kita putus.</p>
+        </article>
+        <article class="j-ch" data-j-chapter>
+          <p class="j-kicker mono">03 · Di Tradix</p>
+          <h2>Di Tradix, belajarnya <em>bertahap.</em></h2>
+          <p class="j-lead">8 modul berurutan, dari dasar trading sampai psikologi, dibahas bareng mentor dan komunitas.</p>
+          <ol class="j-mods">
+            {roadmap.map((w) => <li data-j-module>{w.title}</li>)}
+          </ol>
+        </article>
+        <article class="j-ch" data-j-chapter>
+          <p class="j-kicker mono">04 · Giliranmu</p>
+          <h2><em>{stats[0].value}</em> trader sudah mulai. Sekarang <em>giliranmu.</em></h2>
+          <p class="j-lead">Gabung grup WhatsApp gratis, lalu mulai dari modul pertama.</p>
+          <div class="btn-row j-cta">
+            <a class="btn btn--primary" href={site.whatsapp} target="_blank" rel="noopener">
+              <Icon name="whatsapp" /> Gabung WhatsApp gratis
+            </a>
+            <a class="btn btn--ghost" href="/materi/minggu-1/">Buka modul pertama</a>
+          </div>
+        </article>
+      </div>
+
+      <div class="j-count mono" aria-hidden="true"><b data-j-count>01</b> / 04</div>
+      <div class="j-bar" aria-hidden="true"><i data-j-bar></i></div>
+      <span class="j-ill mono" aria-hidden="true">Ilustrasi</span>
+
+      <span class="j-hint mono" data-j-hint aria-hidden="true">Scroll untuk mulai</span>
+      <a class="j-skip mono" href="#setelah-perjalanan">Lewati animasi ↓</a>
+    </div>
+  </div>
+</section>
+<div id="setelah-perjalanan" tabindex="-1"></div>
+
+<style>
+  /* ---------- dasar: bab bertumpuk biasa (tanpa JS / WebGL2 / dengan kurangi animasi) ---------- */
+  .journey {
+    position: relative;
+    background:
+      radial-gradient(60% 40% at 70% 30%, rgb(47 123 255 / 0.14), transparent 70%),
+      #050b17;
+    border-top: 1px solid var(--line);
+  }
+  .j-stage {
+    position: relative;
+  }
+  canvas,
+  .j-shade,
+  .j-tag,
+  .j-count,
+  .j-bar,
+  .j-ill,
+  .j-hint,
+  .j-skip {
+    display: none;
+  }
+  .j-hud {
+    padding: clamp(64px, 9vw, 112px) clamp(20px, 6vw, 96px);
+  }
+  .j-chapters {
+    display: grid;
+    gap: clamp(48px, 7vw, 88px);
+    max-width: 640px;
+  }
+  .j-ch {
+    display: grid;
+    gap: 16px;
+    justify-items: start;
+  }
+  .j-kicker {
+    font-size: 0.78rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent-2);
+  }
+  .j-ch h2 {
+    font-size: clamp(1.8rem, 3.6vw, 3.4rem);
+    line-height: 1.02;
+    letter-spacing: -0.03em;
+    text-transform: uppercase;
+    text-wrap: balance;
+  }
+  .j-ch h2 em {
+    font-style: normal;
+    background: linear-gradient(90deg, var(--accent-2), var(--up));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .j-ch:nth-child(2) h2 em {
+    background: linear-gradient(90deg, #ff7a84, #ffb36b);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  .j-lead {
+    color: var(--ink-2);
+    font-size: 1.02rem;
+    max-width: 42ch;
+  }
+  .j-mods {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 24px;
+    padding-left: 1.4em;
+    color: var(--ink-2);
+    font-size: 0.95rem;
+  }
+  .j-cta {
+    margin-top: 4px;
+  }
+
+  /* ---------- mode 3D: layar menempel selama di-scroll ---------- */
+  .journey.j-js {
+    height: 1200vh;
+    background: #050b17;
+  }
+  .j-js .j-stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100svh;
+    overflow: hidden;
+  }
+  .j-js canvas {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .j-js .j-shade {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, transparent 38%, rgb(3 6 14 / 0.62) 62%, rgb(3 6 14 / 0.8) 100%),
+      linear-gradient(180deg, rgb(3 6 14 / 0.5), transparent 22%, transparent 75%, rgb(3 6 14 / 0.6));
+  }
+  .j-js .j-hud {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    pointer-events: none;
+  }
+  .j-js .j-hud a {
+    pointer-events: auto;
+  }
+  .j-js .j-chapters {
+    position: absolute;
+    right: clamp(24px, 6vw, 96px);
+    top: 50%;
+    transform: translateY(-45%);
+    width: min(500px, 40vw);
+    gap: 0;
+  }
+  .j-js .j-ch {
+    grid-area: 1 / 1;
+    opacity: 0;
+    visibility: hidden;
+    will-change: opacity, transform;
+  }
+  /* judul modul tampil sebagai papan 3D; daftar tetap ada untuk pembaca layar */
+  .j-js .j-mods {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .j-js .j-count {
+    display: block;
+    position: absolute;
+    right: clamp(24px, 6vw, 96px);
+    bottom: clamp(28px, 6vh, 56px);
+    font-size: clamp(1.6rem, 3vw, 2.6rem);
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  .j-count b {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .j-js .j-bar {
+    display: block;
+    position: absolute;
+    left: clamp(24px, 6vw, 96px);
+    right: clamp(24px, 6vw, 96px);
+    bottom: 18px;
+    height: 2px;
+    background: rgb(255 255 255 / 0.08);
+  }
+  .j-bar i {
+    display: block;
+    height: 100%;
+    width: calc(var(--jp, 0) * 100%);
+    background: linear-gradient(90deg, var(--accent-2), var(--up));
+  }
+  .j-js .j-ill {
+    display: block;
+    position: absolute;
+    left: clamp(24px, 6vw, 96px);
+    top: calc(var(--header-h) + 20px);
+    padding: 5px 9px;
+    border: 1px solid rgb(255 255 255 / 0.16);
+    border-radius: 6px;
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    background: rgb(5 11 23 / 0.5);
+  }
+  .j-js .j-hint {
+    display: block;
+    position: absolute;
+    left: 50%;
+    bottom: 64px;
+    transform: translateX(-50%);
+    font-size: 0.75rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+    animation: j-bob 2.2s ease-in-out infinite;
+  }
+  @keyframes j-bob {
+    50% {
+      translate: 0 6px;
+    }
+  }
+  .j-js .j-skip {
+    display: inline-flex;
+    position: absolute;
+    left: clamp(24px, 6vw, 96px);
+    bottom: clamp(28px, 6vh, 56px);
+    align-items: center;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 1px solid rgb(255 255 255 / 0.18);
+    border-radius: 999px;
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+    text-decoration: none;
+    background: rgb(5 11 23 / 0.45);
+    backdrop-filter: blur(6px);
+  }
+  .j-skip:hover {
+    color: var(--ink);
+    border-color: rgb(255 255 255 / 0.4);
+  }
+  .j-js .j-tag {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font: 600 0.8rem/1 var(--font-body);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+  .j-tag--up {
+    color: #b7f5d6;
+    background: rgb(8 40 26 / 0.85);
+    border: 1px solid var(--up);
+  }
+  .j-tag--down {
+    color: #ffd0d3;
+    background: rgb(50 10 14 / 0.85);
+    border: 1px solid var(--down);
+  }
+
+  @media (max-width: 760px) {
+    .j-mods {
+      grid-template-columns: 1fr;
+    }
+    .j-js .j-shade {
+      background: linear-gradient(180deg, rgb(3 6 14 / 0.55), transparent 22%, transparent 45%, rgb(3 6 14 / 0.92) 78%);
+    }
+    .j-js .j-chapters {
+      left: 20px;
+      right: 20px;
+      top: auto;
+      bottom: 104px;
+      width: auto;
+      transform: none;
+    }
+    .j-ch h2 {
+      font-size: clamp(1.7rem, 8vw, 2.3rem);
+    }
+    .j-lead {
+      font-size: 0.95rem;
+    }
+    .j-js .j-count {
+      right: 20px;
+      bottom: 40px;
+      font-size: 1.3rem;
+    }
+    .j-js .j-skip {
+      left: 20px;
+      bottom: 30px;
+    }
+    .j-js .j-bar {
+      left: 20px;
+      right: 20px;
+    }
+    .j-js .j-ill {
+      left: 20px;
+    }
+    .j-js .j-hint {
+      bottom: 50%;
+    }
+    /* tombol bab 04 menggantikan tombol lewati di HP */
+    .j-js .j-cta .btn {
+      min-height: 44px;
+    }
+  }
+</style>
+
+<script>
+  import { initJourney } from '../scripts/journey';
+  const root = document.querySelector<HTMLElement>('[data-journey]');
+  if (root?.classList.contains('j-js')) {
+    const fallback = () => root.classList.remove('j-js');
+    initJourney(root)
+      .then((api) => {
+        if (!api) return fallback();
+        if (new URLSearchParams(location.search).has('capture')) (window as unknown as { __journey: unknown }).__journey = api;
+      })
+      .catch(fallback);
+  }
+</script>
